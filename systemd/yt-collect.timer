@@ -1,0 +1,11 @@
+[Unit]
+Description=Collecte horaire charts YouTube
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=300
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

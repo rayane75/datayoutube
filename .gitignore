@@ -1,0 +1,9 @@
+data/
+*.ndjson
+*.ndjson.gz
+*.duckdb
+*.duckdb.wal
+*.partial
+.lock
+env
+.env

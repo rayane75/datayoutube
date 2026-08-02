@@ -1,0 +1,12 @@
+FR
+BE
+CH
+CA
+US
+GB
+DE
+ES
+IT
+JP
+BR
+IN
