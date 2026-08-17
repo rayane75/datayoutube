@@ -1,4 +1,6 @@
 data/
+web/data/
+web/.export.lock
 *.ndjson
 *.ndjson.gz
 *.duckdb
@@ -7,3 +9,5 @@ data/
 .lock
 env
 .env
+__pycache__/
+*.pyc

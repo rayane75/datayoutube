@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="fr" prefix="">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>datayoutube — anatomie du chart mostPopular</title>
+<meta name="description" content="Ce que douze charts nationaux YouTube revelent quand on les photographie toutes les heures.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/chart.css">
+<link rel="stylesheet" href="css/explorer.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%232a78d6'/></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+
+<header class="bar">
+  <div class="col bar__in">
+    <div class="bar__mark">datayoutube <span>/ chart mostPopular</span></div>
+    <nav class="bar__nav" aria-label="Sections">
+      <span aria-current="page">Analyse</span>
+      <a href="explorer.html">Explorateur</a>
+    </nav>
+    <span class="live" id="live" data-state="ok">
+      <span class="live__dot" aria-hidden="true"></span>
+      <span id="live-text">chargement…</span>
+    </span>
+    <button class="tbtn" type="button" id="theme" aria-label="Basculer le theme clair ou sombre">Thème</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- ── Ouverture ──────────────────────────────────────────────────────── -->
+  <section class="col hero">
+    <p class="eyebrow">Douze pays · une photo par heure</p>
+    <h1 class="hero__title">Anatomie d’un classement que personne ne regarde vraiment</h1>
+    <p class="hero__deck">
+      L’API YouTube publie un <strong>top 50 par pays</strong>. On le photographie toutes les
+      heures depuis douze marchés. Ce que le corpus montre n’est pas ce que les pays
+      regardent — c’est la <strong>mécanique de distribution</strong> qui décide de ce qu’ils voient.
+    </p>
+
+    <div class="figure-hero">
+      <span class="figure-hero__n" data-stat="vids">—</span>
+      <span class="figure-hero__cap">
+        vidéos distinctes passées dans au moins un des douze classements depuis
+        le <span data-stat="debut">—</span>.
+      </span>
+    </div>
+
+    <ul class="kpis">
+      <li class="kpi"><span class="kpi__k">Passes</span>
+        <span class="kpi__v" data-stat="passes">—</span>
+        <span class="kpi__n"><span data-stat="completude">—</span> de complétude horaire</span></li>
+      <li class="kpi"><span class="kpi__k">Observations</span>
+        <span class="kpi__v" data-stat="lignes">—</span>
+        <span class="kpi__n">couples vidéo × pays × heure</span></li>
+      <li class="kpi"><span class="kpi__k">Pays</span>
+        <span class="kpi__v" data-stat="regions">—</span>
+        <span class="kpi__n">1 unité de quota par pays et par passe</span></li>
+      <li class="kpi"><span class="kpi__k">Dernière passe</span>
+        <span class="kpi__v" data-stat="fin">—</span>
+        <span class="kpi__n" data-stat="fin_ago">—</span></li>
+    </ul>
+  </section>
+
+  <!-- ── 01 Controle semantique ─────────────────────────────────────────── -->
+  <section class="col section">
+    <div class="section__head">
+      <p class="section__num">01</p>
+      <div class="section__body">
+        <h2 class="section__title">Une seule colonne est nationale</h2>
+        <p class="section__deck">
+          <code>rank</code> est la position dans le classement d’un pays. <code>views</code> est le
+          compteur mondial de la vidéo : il ne dit rien de l’audience locale. Confondre
+          les deux est l’erreur qui rendrait tout le reste faux, alors on la mesure.
+        </p>
+        <div class="inline-stats">
+          <span class="inline-stat"><span class="inline-stat__v" data-stat="sem_pct">—</span>
+            <span class="inline-stat__k">des couples vidéo × passe vus dans plusieurs pays ont un <code>views</code> strictement identique</span></span>
+          <span class="inline-stat"><span class="inline-stat__v" data-stat="sem_paires">—</span>
+            <span class="inline-stat__k">couples contrôlés</span></span>
+        </div>
+        <p class="note">
+          L’écart résiduel n’est pas une audience locale : les régions sont interrogées
+          <strong>en série</strong> dans une même passe, ce qui laisse quelques secondes de dérive
+          d’horloge sur les vidéos à forte croissance. Le maximum observé,
+          <span data-stat="sem_max">—</span> vues, correspond exactement à un clip qui gagne
+          des vues pendant que la boucle tourne.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 02 Cadence ─────────────────────────────────────────────────────── -->
+  <section class="col section">
+    <div class="section__head">
+      <p class="section__num">02</p>
+      <div class="section__body">
+        <h2 class="section__title">YouTube ne recalcule pas tous les pays au même rythme</h2>
+        <p class="section__deck">
+          Part des passes horaires où la composition du top 50 a changé. Ce graphique
+          mesure la cadence de YouTube, pas celle du collecteur : celui-ci interroge
+          les douze pays à la même heure, avec le même code.
+        </p>
+        <div id="c-cadence"></div>
+        <p class="note">
+          La Belgique et la Suisse décrochent nettement. Leurs classements ne sont pas
+          morts — la médiane entre deux changements y reste de 2 h — mais ils restent
+          figés jusqu’à <span data-stat="gel_max">—</span> heures d’affilée. Conséquence directe
+          sur la collecte : à raison d’une passe par heure, ces deux pays sont
+          <strong>massivement sur-échantillonnés</strong>.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 03 Regimes de marche ───────────────────────────────────────────── -->
+  <section class="col section">
+    <div class="section__head">
+      <p class="section__num">03</p>
+      <div class="section__body">
+        <h2 class="section__title">Trois régimes : circuits fermés, marchés mixtes, satellites</h2>
+        <p class="section__deck">
+          Part du catalogue d’un pays qu’aucun des onze autres n’a vue passer. Le
+          Japon fabrique et consomme presque tout en vase clos ; la Suisse et le Canada
+          n’ont quasiment pas de répertoire propre.
+        </p>
+        <div id="c-regimes"></div>
+        <p class="note note--warn">
+          « Exclusif » veut dire <strong>absent des onze autres pays collectés</strong>, pas
+          absent du monde. Ajouter le Mexique, la Corée ou l’Indonésie redistribuerait
+          ces chiffres — en particulier ceux du Japon et du Brésil.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 04 Production vs import ─────────────────────────────────────────── -->
+  <section class="col section">
+    <div class="section__head">
+      <p class="section__num">04</p>
+      <div class="section__body">
+        <h2 class="section__title">Qui produit, et qui ne fait que relayer</h2>
+        <p class="section__deck">
+          La section précédente déduisait l’import du recouvrement des catalogues.
+          C’en était un proxy. Voici la mesure directe : le <strong>pays déclaré de la
+          chaîne</strong>, obtenu par <code>channels.list</code> — un champ que
+          <code>videos.list</code> ne renvoie pas.
+        </p>
+        <div id="c-production"></div>
+        <p class="note">
+          Le Royaume-Uni renverse la lecture de la section 06 : il détecte les hits
+          transnationaux avant tout le monde (rang moyen 1,40) alors qu’il ne produit
+          que <span data-stat="gb_locale">—</span> de son propre classement. Ce n’est pas
+          une source, c’est le <strong>port d’entrée</strong> du catalogue états-unien en Europe.
+          La Belgique est un satellite double — France et États-Unis à parts presque
+          égales — et la Suisse un satellite à dominante allemande.
+        </p>
+        <p class="note note--warn">
+          <span data-stat="inconnue_max">—</span> des vidéos au maximum ont une chaîne sans pays
+          déclaré : le champ est facultatif côté YouTube. Cette part est affichée comme
+          telle dans le graphique, jamais répartie entre les autres classes.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 05 Proximite ───────────────────────────────────────────────────── -->
+  <section class="col section">
+    <div class="section__head">
+      <p class="section__num">05</p>
+      <div class="section__body">
+        <h2 class="section__title">La carte des dépendances</h2>
+        <p class="section__deck">
+          Recouvrement des catalogues, deux à deux, sur toute la période (indice de
+          Jaccard). Les blocs qui ressortent ne sont pas linguistiques : ils sont
+          industriels.
+        </p>
+        <div id="c-proximite"></div>
+        <p class="note">
+          Le trio anglophone CA–US–GB domine. Mais la lecture directionnelle est plus
+          parlante que l’indice symétrique : survolez une cellule pour voir quelle
+          <strong>part du plus petit catalogue</strong> le recouvrement représente — c’est là que
+          la dépendance des satellites apparaît.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 06 Corridors ───────────────────────────────────────────────────── -->
+  <section class="col section">
+    <div class="section__head">
+      <p class="section__num">06</p>
+      <div class="section__body">
+        <h2 class="section__title">Qui voit passer les hits en premier</h2>
+        <p class="section__deck">
+          Pour chaque vidéo présente dans au moins six pays, on classe les pays par
+          ordre d’entrée. Un rang moyen proche de 1 signifie « presque toujours dans
+          le premier lot ».
+        </p>
+        <div id="c-corridors"></div>
+        <p class="note note--warn">
+          Le retard apparent de la Belgique et de la Suisse est en partie un
+          <strong>artefact de la section 02</strong> : un classement qui ne se recalcule que toutes
+          les deux heures ne peut structurellement pas détecter en premier. Il faut
+          rééchantillonner les douze pays au même pas avant de conclure quoi que ce
+          soit sur ces deux-là.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 07 Mix editorial ───────────────────────────────────────────────── -->
+  <section class="col section">
+    <div class="section__head">
+      <p class="section__num">07</p>
+      <div class="section__body">
+        <h2 class="section__title">Ce n’est pas un baromètre culturel</h2>
+        <p class="section__deck">
+          Répartition par catégorie YouTube, en part de présence dans les classements.
+          Deux catégories occupent partout la majeure partie de la place.
+        </p>
+        <div id="c-mix"></div>
+        <div class="inline-stats">
+          <span class="inline-stat"><span class="inline-stat__v" data-stat="gm_range">—</span>
+            <span class="inline-stat__k">de Gaming + Musique réunis, du pays le plus bas au plus haut</span></span>
+          <span class="inline-stat"><span class="inline-stat__v" data-stat="actu_max">—</span>
+            <span class="inline-stat__k">c’est le maximum atteint par Actu &amp; Politique + Éducation, tous pays confondus</span></span>
+        </div>
+        <p class="note">
+          Ce corpus mesure l’industrie du divertissement, pas l’attention d’un pays.
+          Toute phrase de la forme « ce qui intéresse les Français » tirée de ces
+          données serait fausse : l’actualité n’a pas d’accès à ce classement.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 08 Vitesse ─────────────────────────────────────────────────────── -->
+  <section class="col section">
+    <div class="section__head">
+      <p class="section__num">08</p>
+      <div class="section__body">
+        <h2 class="section__title">Combien de temps une vidéo tient</h2>
+        <p class="section__deck">
+          Durée entre la première et la dernière apparition dans le classement d’un
+          pays — médiane, puis neuvième décile. L’écart entre les deux points dit si
+          le marché a une longue traîne ou non.
+        </p>
+        <div id="c-vitesse"></div>
+        <p class="note">
+          Les entrées et sorties proches des bornes de la période sont exclues : sans
+          cela, une vidéo entrée la veille de la dernière passe paraîtrait éphémère
+          alors qu’elle n’a simplement pas fini sa course.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 09 Croissance ──────────────────────────────────────────────────── -->
+  <section class="col section">
+    <div class="section__head">
+      <p class="section__num">09</p>
+      <div class="section__body">
+        <h2 class="section__title">Les vidéos qui gagnent le plus de vues</h2>
+        <p class="section__deck">
+          Vues gagnées depuis la première observation. Compteur mondial, dédoublonné
+          par passe : c’est la croissance de la vidéo, pas celle d’un pays. C’est la
+          section qui bouge le plus d’une passe à l’autre.
+        </p>
+        <div id="c-croissance"></div>
+        <p class="note">
+          Le nombre de pays touchés et la croissance ne vont pas de pair. Des trailers
+          indiens gagnent des dizaines de millions de vues en n’apparaissant que dans
+          deux ou trois classements — la vue est mondiale, le classement est national.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 10 Pouls ───────────────────────────────────────────────────────── -->
+  <section class="col section">
+    <div class="section__head">
+      <p class="section__num">10</p>
+      <div class="section__body">
+        <h2 class="section__title">Le pouls de la collecte</h2>
+        <p class="section__deck">
+          Nouvelles entrées détectées à chaque passe, tous pays confondus. Sert
+          autant à lire le rythme éditorial de YouTube qu’à repérer les incidents de
+          collecte.
+        </p>
+        <div id="c-pouls"></div>
+        <p class="note" id="trous-note">
+          Les bandes en creux marquent les heures sans passe.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="col foot">
+    <p>
+      Instantanés horaires de <code>videos.list · chart=mostPopular</code>, API YouTube Data v3.
+      Agrégats recalculés par <code>bin/export.sh</code> après chaque passe ;
+      la page se remet à jour toute seule.
+    </p>
+    <p style="margin-top:.75rem">
+      Généré le <span data-stat="genere">—</span>. Chaque graphique a une vue tableau —
+      bouton « Tableau » en bas de carte.
+    </p>
+  </footer>
+</main>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

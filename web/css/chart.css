@@ -1,0 +1,175 @@
+/* Chrome des graphiques : carte, legende, infobulle, vue tableau. */
+
+.fig {
+  margin-top: var(--s-6);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: var(--s-5) var(--s-5) var(--s-4);
+  transition: opacity var(--dur) var(--ease);
+}
+
+/* Refetch : on garde le rendu precedent en retrait, pas de squelette. */
+.fig[data-loading="1"] { opacity: 0.55; }
+
+.fig__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--s-4);
+}
+
+.fig__title { font-size: var(--t-h3); font-weight: 600; letter-spacing: -0.012em; }
+.fig__sub { font-size: var(--t-micro); color: var(--ink-muted); margin-top: 0.15rem; }
+
+.fig__plot { overflow-x: auto; }
+.fig__plot svg { display: block; max-width: 100%; }
+
+.fig__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+  margin-top: var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--grid);
+}
+
+/* ── Legende ────────────────────────────────────────────────────────────── */
+
+.legend { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); }
+
+.legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--t-micro);
+  color: var(--ink-2);
+}
+
+.legend__key { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.legend__key--line { width: 14px; height: 2px; border-radius: 1px; }
+
+/* Legende d'echelle sequentielle */
+.scalekey { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-micro); color: var(--ink-2); }
+.scalekey__ramp { display: flex; height: 10px; border-radius: 2px; overflow: hidden; }
+.scalekey__step { width: 16px; }
+
+/* ── Bascule tableau ────────────────────────────────────────────────────── */
+
+.fig__toggle {
+  font: inherit;
+  font-size: var(--t-micro);
+  color: var(--ink-2);
+  background: transparent;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur-fast), border-color var(--dur-fast);
+}
+.fig__toggle:hover { color: var(--ink); border-color: var(--axis); }
+.fig__toggle[aria-pressed="true"] { color: var(--ink); border-color: var(--axis); background: var(--surface-sunk); }
+
+.fig__table { overflow-x: auto; margin-top: var(--s-2); }
+.fig__table[hidden] { display: none; }
+
+table.data {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--t-small);
+  font-variant-numeric: tabular-nums;
+}
+table.data caption {
+  text-align: left;
+  font-size: var(--t-micro);
+  color: var(--ink-muted);
+  padding-bottom: var(--s-2);
+}
+table.data th, table.data td {
+  text-align: right;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--grid);
+  white-space: nowrap;
+}
+table.data th:first-child, table.data td:first-child {
+  text-align: left;
+  font-variant-numeric: normal;
+  white-space: normal;
+}
+table.data thead th {
+  color: var(--ink-muted);
+  font-weight: 600;
+  font-size: var(--t-micro);
+  border-bottom-color: var(--axis);
+}
+table.data tbody tr:hover { background: var(--surface-sunk); }
+
+/* ── Marques SVG ────────────────────────────────────────────────────────── */
+
+.tick { fill: var(--ink-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tick--cat { fill: var(--ink-2); font-size: 12px; font-weight: 500; }
+.tick--cat-strong { fill: var(--ink); font-size: 12px; font-weight: 700; }
+.gridline { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+.baseline { stroke: var(--axis); stroke-width: 1; shape-rendering: crispEdges; }
+.vlabel { fill: var(--ink); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vlabel--in { fill: var(--surface); }
+.vlabel--soft { fill: var(--ink-2); font-weight: 500; }
+.bandlabel {
+  fill: var(--ink-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Les marques sont peintes par-dessus la zone de saisie : on leur retire les
+   evenements pour que le rectangle de saisie recoive toujours le pointeur. */
+.mark, .vlabel, .tick, .tick--cat, .tick--cat-strong, .bandlabel { pointer-events: none; }
+
+.mark { transition: opacity var(--dur-fast); }
+.hit { fill: transparent; cursor: default; outline: none; }
+.hit:hover ~ .mark, .hit:focus-visible ~ .mark { opacity: 0.78; }
+.hit:focus-visible { outline: 2px solid var(--series-1); outline-offset: -1px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fig, .mark, .tbtn, .fig__toggle { transition: none; }
+}
+
+/* ── Infobulle ──────────────────────────────────────────────────────────── */
+
+.tip {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  background: var(--surface);
+  border: 1px solid var(--axis);
+  border-radius: 5px;
+  box-shadow: 0 6px 24px -8px rgba(0, 0, 0, 0.35);
+  padding: var(--s-3);
+  min-width: 9rem;
+  max-width: 20rem;
+  font-size: var(--t-small);
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+.tip[data-open="1"] { opacity: 1; }
+
+.tip__cat {
+  font-size: var(--t-micro);
+  color: var(--ink-muted);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin-bottom: var(--s-2);
+}
+
+.tip__row { display: flex; align-items: baseline; gap: var(--s-2); }
+.tip__row + .tip__row { margin-top: var(--s-1); }
+.tip__key { width: 12px; height: 2px; border-radius: 1px; flex: none; transform: translateY(-0.25em); }
+/* La valeur mene, le libelle suit. */
+.tip__v { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.tip__l { color: var(--ink-2); font-size: var(--t-micro); }

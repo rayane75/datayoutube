@@ -1,3 +1,15 @@
+# Un code par ligne. 1 unite de quota par region et par passe.
+# 42 regions x 24 passes = 1008 u/j sur 10 000, soit 10 %.
+#
+# Toutes ont ete verifiees : mostPopular y renvoie bien 50 entrees.
+# La liste complete des regions supportees est dans
+# data/ref/regions-disponibles.ndjson (111 entrees), produit par collect-meta.sh.
+#
+# ATTENTION : une region ajoutee demarre sans historique. Les graphiques
+# comparatifs de web/ l'ecartent tant qu'elle n'a pas 7 jours d'observation,
+# faute de quoi elle paraitrait ne jamais rien detecter en premier.
+
+# ── Noyau d'origine, historique depuis le 02/08/2026 ──────────────────────
 FR
 BE
 CH
@@ -10,3 +22,43 @@ IT
 JP
 BR
 IN
+
+# ── Coree et Asie de l'Est : sans elles, les 95 % d'exclusivite du Japon
+#    ne sont pas testes, et la K-pop domine pourtant les hits transnationaux
+KR
+TW
+ID
+TH
+VN
+PH
+
+# ── Amerique latine : le Mexique ressortait deja comme source de l'Espagne
+MX
+AR
+CO
+CL
+
+# ── Europe : NL et AT testent les hypotheses satellites (BE->NL, CH->AT),
+#    IE teste celle du Royaume-Uni relais
+NL
+AT
+IE
+PL
+PT
+SE
+NO
+DK
+FI
+GR
+CZ
+HU
+RO
+TR
+UA
+
+# ── Afrique et Moyen-Orient : origine des Afrobeats, absente du noyau
+NG
+ZA
+EG
+SA
+MA

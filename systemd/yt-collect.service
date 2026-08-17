@@ -5,6 +5,9 @@ After=network-online.target
 [Service]
 Type=oneshot
 EnvironmentFile=%h/.config/yt/env
-WorkingDirectory=/home/koubiac/Documents/ME/Projet/datayoutube
-ExecStart=/home/koubiac/Documents/ME/Projet/datayoutube/bin/collect.sh
+WorkingDirectory=%h/Documents/ME/Projet/datayoutube
+ExecStart=%h/Documents/ME/Projet/datayoutube/bin/collect.sh
+# ExecStopPost tourne meme si collect.sh sort en erreur : une passe partielle
+# doit quand meme etre publiee. export.sh est idempotent et ne coute que ~2 s.
+ExecStopPost=%h/Documents/ME/Projet/datayoutube/bin/export.sh
 Nice=10

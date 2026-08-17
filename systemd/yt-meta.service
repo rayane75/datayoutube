@@ -1,0 +1,10 @@
+[Unit]
+Description=Donnees de reference YouTube (chaines, categories, regions)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/yt/env
+WorkingDirectory=%h/Documents/ME/Projet/datayoutube
+ExecStart=%h/Documents/ME/Projet/datayoutube/bin/collect-meta.sh
+Nice=15

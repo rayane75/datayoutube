@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explorateur — datayoutube</title>
+<meta name="description" content="Naviguer les charts YouTube nationaux par categorie, genre, jeu ou artiste, jusqu'a la video.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/chart.css">
+<link rel="stylesheet" href="css/explorer.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%232a78d6'/></svg>">
+</head>
+<body>
+<a class="skip" href="#vue">Aller au contenu</a>
+
+<header class="bar">
+  <div class="col bar__in">
+    <div class="bar__mark">datayoutube <span>/ explorateur</span></div>
+    <nav class="bar__nav" aria-label="Sections">
+      <a href="index.html">Analyse</a>
+      <span aria-current="page">Explorateur</span>
+    </nav>
+    <span class="live" id="live" data-state="ok">
+      <span class="live__dot" aria-hidden="true"></span>
+      <span id="maj">chargement…</span>
+    </span>
+    <button class="tbtn" type="button" id="theme">Thème</button>
+  </div>
+</header>
+
+<div class="expl">
+  <div class="col">
+    <p class="expl__intro">
+      Le classement est <strong>national</strong>, la vidéo est mondiale. Les rubriques sont
+      classées par <strong>points</strong> — la somme, sur chaque passe horaire, de
+      <code>51 − rang</code>. Une vidéo longtemps haut placée dans ce pays marque plus
+      qu’une vidéo très vue ailleurs. Le compteur de vues est rappelé, mais il est
+      <strong>mondial</strong> : il ne classe rien ici.
+    </p>
+    <div class="outils" id="outils"></div>
+  </div>
+</div>
+
+<main class="col" id="vue" tabindex="-1"></main>
+
+<footer class="col foot">
+  <p>
+    Les niveaux <em>Genre</em> et <em>Jeu</em> / <em>Artiste</em> ne viennent pas de l’API —
+    l’API ne fournit qu’une catégorie plate. Ils sont dérivés : le jeu est reconnu dans le
+    titre, propagé par chaîne quand une chaîne ne traite qu’un jeu ; l’artiste vient des
+    chaînes auto-générées <code>— Topic</code>, des chaînes VEVO, ou du motif
+    <code>Artiste - Titre</code>. Le lexique est versionné dans <code>etc/taxonomy/</code>
+    et corrigeable à la main.
+  </p>
+  <p style="margin-top:.75rem">
+    Ce qui n’est pas rattaché est montré comme tel, sous « Non identifié » — jamais réparti au hasard.
+    Les miniatures sont chargées depuis <code>i.ytimg.com</code> ; le bouton « Miniatures » les coupe.
+  </p>
+</footer>
+
+<script type="module" src="js/explorer/app.js"></script>
+</body>
+</html>

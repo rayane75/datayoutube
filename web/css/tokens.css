@@ -1,0 +1,125 @@
+/* Jetons de design. Palette data-viz validee (six controles, modes clair et
+   sombre) — les pas sombres sont choisis pour la surface sombre, pas inverses. */
+
+:root {
+  color-scheme: light;
+
+  /* Plans et encres */
+  --plane:        #f9f9f7;
+  --surface:      #fcfcfb;
+  --surface-sunk: #f3f2ee;
+  --ink:          #0b0b0b;
+  --ink-2:        #52514e;
+  --ink-muted:    #898781;
+  --grid:         #e1e0d9;
+  --axis:         #c3c2b7;
+  --hairline:     rgba(11, 11, 11, 0.10);
+
+  /* Fentes categorielles — ordre fixe, jamais recycle */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+
+  /* Rampe sequentielle (magnitude) : une seule teinte, clair -> fonce */
+  --seq-100: #cde2fb;
+  --seq-200: #9ec5f4;
+  --seq-300: #6da7ec;
+  --seq-400: #3987e5;
+  --seq-500: #256abf;
+  --seq-600: #184f95;
+  --seq-700: #0d366b;
+
+  /* Etat — sens reserve, toujours accompagne d'un libelle */
+  --good:     #0ca30c;
+  --warning:  #fab219;
+  --critical: #d03b3b;
+
+  /* Echelle typographique — contraste d'echelle fort, c'est la hierarchie */
+  --t-eyebrow: 0.6875rem;
+  --t-micro:   0.75rem;
+  --t-small:   0.8125rem;
+  --t-body:    clamp(0.9375rem, 0.9rem + 0.18vw, 1.0625rem);
+  --t-deck:    clamp(1.0625rem, 0.98rem + 0.42vw, 1.3125rem);
+  --t-h2:      clamp(1.75rem, 1.2rem + 2.3vw, 2.9rem);
+  --t-h3:      clamp(1.0625rem, 1rem + 0.3vw, 1.25rem);
+  --t-figure:  clamp(2.75rem, 1.6rem + 4.6vw, 5.25rem);
+  --t-stat:    clamp(1.5rem, 1.15rem + 1.5vw, 2.25rem);
+
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+
+  /* Rythme — deliberement irregulier, pas un padding uniforme */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+  --s-section: clamp(3.5rem, 2.5rem + 4vw, 7rem);
+
+  --measure: 64ch;
+  --col: min(1200px, 100% - 2.5rem);
+
+  --dur-fast: 120ms;
+  --dur: 260ms;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --plane:        #0d0d0d;
+    --surface:      #1a1a19;
+    --surface-sunk: #131312;
+    --ink:          #ffffff;
+    --ink-2:        #c3c2b7;
+    --ink-muted:    #898781;
+    --grid:         #2c2c2a;
+    --axis:         #383835;
+    --hairline:     rgba(255, 255, 255, 0.10);
+
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --series-4: #c98500;
+    --series-5: #d55181;
+
+    --seq-100: #0d366b;
+    --seq-200: #184f95;
+    --seq-300: #256abf;
+    --seq-400: #3987e5;
+    --seq-500: #6da7ec;
+    --seq-600: #9ec5f4;
+    --seq-700: #cde2fb;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --plane:        #0d0d0d;
+  --surface:      #1a1a19;
+  --surface-sunk: #131312;
+  --ink:          #ffffff;
+  --ink-2:        #c3c2b7;
+  --ink-muted:    #898781;
+  --grid:         #2c2c2a;
+  --axis:         #383835;
+  --hairline:     rgba(255, 255, 255, 0.10);
+
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+
+  --seq-100: #0d366b;
+  --seq-200: #184f95;
+  --seq-300: #256abf;
+  --seq-400: #3987e5;
+  --seq-500: #6da7ec;
+  --seq-600: #9ec5f4;
+  --seq-700: #cde2fb;
+}

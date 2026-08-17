@@ -1,0 +1,11 @@
+[Unit]
+Description=Rafraichissement quotidien des donnees de reference
+
+[Timer]
+# Le pays d'une chaine et son nombre d'abonnes ne bougent pas d'heure en heure.
+OnCalendar=daily
+RandomizedDelaySec=3600
+Persistent=true
+
+[Install]
+WantedBy=timers.target
