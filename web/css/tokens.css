@@ -1,3 +1,14 @@
+/* Archivo variable, SIL OFL 1.1 — voir web/fonts/Archivo-OFL.txt.
+   Sous-ensemble latin, axes graisse ET chasse conserves : la chasse etroite
+   est ce qui fait lire les titres comme un afficheur, pas comme un magazine. */
+@font-face {
+  font-family: "Archivo";
+  src: url("../fonts/archivo.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
 /* Jetons de design. Palette data-viz validee (six controles, modes clair et
    sombre) — les pas sombres sont choisis pour la surface sombre, pas inverses. */
 
@@ -5,15 +16,15 @@
   color-scheme: light;
 
   /* Plans et encres */
-  --plane:        #f9f9f7;
-  --surface:      #fcfcfb;
-  --surface-sunk: #f3f2ee;
-  --ink:          #0b0b0b;
-  --ink-2:        #52514e;
-  --ink-muted:    #898781;
-  --grid:         #e1e0d9;
-  --axis:         #c3c2b7;
-  --hairline:     rgba(11, 11, 11, 0.10);
+  --plane:        #eef0f3;
+  --surface:      #f8f9fb;
+  --surface-sunk: #e4e7ec;
+  --ink:          #0e1116;
+  --ink-2:        #4a5260;
+  --ink-muted:    #626a78;   /* 4,77:1 sur le plan — le pas precedent tombait a 2,93 */
+  --grid:         #dde1e7;
+  --axis:         #b9c0cb;
+  --hairline:     rgba(14, 17, 22, 0.10);
 
   /* Fentes categorielles — ordre fixe, jamais recycle */
   --series-1: #2a78d6;
@@ -47,6 +58,7 @@
   --t-figure:  clamp(2.75rem, 1.6rem + 4.6vw, 5.25rem);
   --t-stat:    clamp(1.5rem, 1.15rem + 1.5vw, 2.25rem);
 
+  --display: "Archivo", system-ui, sans-serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
 
@@ -71,14 +83,14 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --plane:        #0d0d0d;
-    --surface:      #1a1a19;
-    --surface-sunk: #131312;
+    --plane:        #0b0e12;
+    --surface:      #14181e;
+    --surface-sunk: #0f1319;
     --ink:          #ffffff;
-    --ink-2:        #c3c2b7;
-    --ink-muted:    #898781;
-    --grid:         #2c2c2a;
-    --axis:         #383835;
+    --ink-2:        #c2c8d2;
+    --ink-muted:    #8b93a1;
+    --grid:         #232932;
+    --axis:         #313944;
     --hairline:     rgba(255, 255, 255, 0.10);
 
     --series-1: #3987e5;
@@ -99,15 +111,15 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --plane:        #0d0d0d;
-  --surface:      #1a1a19;
-  --surface-sunk: #131312;
-  --ink:          #ffffff;
-  --ink-2:        #c3c2b7;
-  --ink-muted:    #898781;
-  --grid:         #2c2c2a;
-  --axis:         #383835;
-  --hairline:     rgba(255, 255, 255, 0.10);
+  --plane:    #0b0e12;
+  --surface:    #14181e;
+  --surface-sunk: #0f1319;
+  --ink:      #ffffff;
+  --ink-2:    #c2c8d2;
+  --ink-muted:  #8b93a1;
+  --grid:     #232932;
+  --axis:     #313944;
+  --hairline:   rgba(255, 255, 255, 0.10);
 
   --series-1: #3987e5;
   --series-2: #d95926;

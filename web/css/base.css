@@ -197,7 +197,7 @@ code {
 
 .section__head {
   display: grid;
-  grid-template-columns: 3.5rem minmax(0, 1fr);
+  grid-template-columns: 6.5rem minmax(0, 1fr);
   gap: var(--s-4);
   margin-bottom: var(--s-6);
 }
@@ -230,8 +230,8 @@ code {
 
 @media (max-width: 40rem) {
   .section__head { grid-template-columns: 1fr; gap: var(--s-2); }
-  .section__body, .section__num { grid-column: 1; }
-  .section__num { padding-top: 0; }
+  .section__body, .section__genre { grid-column: 1; }
+  .section__genre { padding-top: 0; }
 }
 
 .note {

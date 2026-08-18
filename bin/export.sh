@@ -194,6 +194,35 @@ COPY (
   FROM t WHERE 100.0 * n / tot >= 3 ORDER BY region, n DESC
 ) TO 'web/data/.tmp/origines.json' (FORMAT json, ARRAY true);
 
+-- 7ter. Le mur : le chart rendu tel qu'il est ------------------------------
+-- 50 slots x 72 heures pour un pays. Une colonne = une heure ; comme les rangs
+-- vont de 1 a 50 dans l'ordre, elle se reduit a 50 index de video.
+--
+-- La TENUE se compte sur tout l'historique, pas sur la fenetre affichee. Sinon
+-- toutes les videos « entrent » a la colonne 0 et le mur ne montre plus qu'un
+-- degrade gauche-droite : un artefact de bord, pas une structure.
+COPY (
+  WITH fr AS (SELECT ts, rank, id, title, channel FROM snap WHERE region = 'FR' AND rank <= 50),
+       tenue AS (SELECT ts, id, row_number() OVER (PARTITION BY id ORDER BY ts) t FROM fr),
+       bornes AS (SELECT max(ts) t1 FROM fr),
+       f AS (SELECT fr.*, tenue.t FROM fr JOIN tenue USING (ts, id), bornes
+             WHERE fr.ts > bornes.t1 - INTERVAL 71 HOUR),
+       h AS (SELECT ts, dense_rank() OVER (ORDER BY ts) - 1 col FROM (SELECT DISTINCT ts FROM f)),
+       v AS (SELECT id, any_value(title) t, any_value(channel) c,
+                    dense_rank() OVER (ORDER BY id) - 1 vi
+             FROM f GROUP BY id),
+       cel AS (SELECT h.col, f.rank, v.vi, f.t FROM f JOIN h USING (ts) JOIN v USING (id)),
+       col AS (SELECT col, list(vi ORDER BY rank) ids, list(t ORDER BY rank) tenues
+               FROM cel GROUP BY col)
+  SELECT (SELECT list(struct_pack(id := id, t := t, c := c) ORDER BY vi) FROM v) videos,
+         (SELECT list(ids ORDER BY col) FROM col) cols,
+         (SELECT list(tenues ORDER BY col) FROM col) tenues,
+         (SELECT list(strftime(ts, '%d/%m %Hh') ORDER BY col) FROM h) heures,
+         (SELECT round(corr(rank, t), 3) FROM tenue JOIN fr USING (ts, id)) corr_rang_tenue,
+         (SELECT round(median(t)) FROM tenue JOIN fr USING (ts, id) WHERE rank <= 10) tenue_top10,
+         (SELECT round(median(t)) FROM tenue JOIN fr USING (ts, id) WHERE rank > 40) tenue_bas10
+) TO 'web/data/.tmp/mur.json' (FORMAT json, ARRAY true);
+
 -- 8. Pouls : entrees nouvelles par heure, tous pays --------------------------
 COPY (
   WITH f AS (SELECT region, id, min(ts) e FROM snap GROUP BY 1, 2),
@@ -213,7 +242,7 @@ COPY (
 SQL
 
 n=$(ls -1 "$TMP"/*.json 2>/dev/null | wc -l)
-(( n < 13 )) && { echo "export incomplet ($n/13 fichiers)" >&2; exit 1; }
+(( n < 14 )) && { echo "export incomplet ($n/14 fichiers)" >&2; exit 1; }
 
 # meta.json publie en dernier : c'est le point de bascule vu par le front.
 for f in "$TMP"/*.json; do

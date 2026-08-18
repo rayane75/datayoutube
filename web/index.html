@@ -6,10 +6,12 @@
 <title>datayoutube — anatomie du chart mostPopular</title>
 <meta name="description" content="Ce que douze charts nationaux YouTube revelent quand on les photographie toutes les heures.">
 <meta name="color-scheme" content="light dark">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/chart.css">
 <link rel="stylesheet" href="css/explorer.css">
+<link rel="stylesheet" href="css/hero.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%232a78d6'/></svg>">
 </head>
 <body>
@@ -32,44 +34,48 @@
 
 <main id="main">
 
-  <!-- ── Ouverture ──────────────────────────────────────────────────────── -->
-  <section class="col hero">
-    <p class="eyebrow">Douze pays · une photo par heure</p>
-    <h1 class="hero__title">Anatomie d’un classement que personne ne regarde vraiment</h1>
-    <p class="hero__deck">
-      L’API YouTube publie un <strong>top 50 par pays</strong>. On le photographie toutes les
-      heures depuis douze marchés. Ce que le corpus montre n’est pas ce que les pays
-      regardent — c’est la <strong>mécanique de distribution</strong> qui décide de ce qu’ils voient.
-    </p>
-
-    <div class="figure-hero">
-      <span class="figure-hero__n" data-stat="vids">—</span>
-      <span class="figure-hero__cap">
-        vidéos distinctes passées dans au moins un des douze classements depuis
-        le <span data-stat="debut">—</span>.
-      </span>
+  <!-- ── Ouverture : le chart rendu tel qu'il est ─────────────────────── -->
+  <section class="ouverture">
+    <div class="col ouverture__intro">
+      <p class="eyebrow">France · <span data-stat="mur_fenetre">—</span> · 50 slots</p>
+      <h1 class="hero__title">Le rang ne dit rien de la durée</h1>
+      <p class="hero__these">
+        Une colonne par passe horaire, une ligne par rang. Plus une case est
+        foncée, plus la vidéo est au classement depuis longtemps. On attend un
+        sommet qui colle et un fond qui bouillonne :
+        <strong>il n’y a rien de tel</strong>. La tenue médiane est de
+        <span data-stat="mur_top">—</span> dans le top 10 et de
+        <span data-stat="mur_bas">—</span> aux dix derniers rangs, et la corrélation
+        entre rang et ancienneté vaut <span data-stat="mur_corr">—</span>.
+      </p>
     </div>
 
-    <ul class="kpis">
-      <li class="kpi"><span class="kpi__k">Passes</span>
-        <span class="kpi__v" data-stat="passes">—</span>
-        <span class="kpi__n"><span data-stat="completude">—</span> de complétude horaire</span></li>
-      <li class="kpi"><span class="kpi__k">Observations</span>
-        <span class="kpi__v" data-stat="lignes">—</span>
-        <span class="kpi__n">couples vidéo × pays × heure</span></li>
-      <li class="kpi"><span class="kpi__k">Pays</span>
-        <span class="kpi__v" data-stat="regions">—</span>
-        <span class="kpi__n">1 unité de quota par pays et par passe</span></li>
-      <li class="kpi"><span class="kpi__k">Dernière passe</span>
-        <span class="kpi__v" data-stat="fin">—</span>
-        <span class="kpi__n" data-stat="fin_ago">—</span></li>
-    </ul>
+    <figure class="mur">
+      <div class="mur__cadre" id="c-mur"></div>
+    </figure>
+
+    <div class="col">
+      <ul class="kpis">
+        <li class="kpi"><span class="kpi__k">Vidéos suivies</span>
+          <span class="kpi__v" data-stat="vids">—</span>
+          <span class="kpi__n">depuis le <span data-stat="debut">—</span></span></li>
+        <li class="kpi"><span class="kpi__k">Passes</span>
+          <span class="kpi__v" data-stat="passes">—</span>
+          <span class="kpi__n"><span data-stat="completude">—</span> de complétude horaire</span></li>
+        <li class="kpi"><span class="kpi__k">Pays</span>
+          <span class="kpi__v" data-stat="regions">—</span>
+          <span class="kpi__n">1 unité de quota par pays et par passe</span></li>
+        <li class="kpi"><span class="kpi__k">Dernière passe</span>
+          <span class="kpi__v" data-stat="fin">—</span>
+          <span class="kpi__n" data-stat="fin_ago">—</span></li>
+      </ul>
+    </div>
   </section>
 
   <!-- ── 01 Controle semantique ─────────────────────────────────────────── -->
   <section class="col section">
     <div class="section__head">
-      <p class="section__num">01</p>
+      <p class="section__genre">Contrôle</p>
       <div class="section__body">
         <h2 class="section__title">Une seule colonne est nationale</h2>
         <p class="section__deck">
@@ -97,7 +103,7 @@
   <!-- ── 02 Cadence ─────────────────────────────────────────────────────── -->
   <section class="col section">
     <div class="section__head">
-      <p class="section__num">02</p>
+      <p class="section__genre">Mécanique</p>
       <div class="section__body">
         <h2 class="section__title">YouTube ne recalcule pas tous les pays au même rythme</h2>
         <p class="section__deck">
@@ -120,7 +126,7 @@
   <!-- ── 03 Regimes de marche ───────────────────────────────────────────── -->
   <section class="col section">
     <div class="section__head">
-      <p class="section__num">03</p>
+      <p class="section__genre">Structure</p>
       <div class="section__body">
         <h2 class="section__title">Trois régimes : circuits fermés, marchés mixtes, satellites</h2>
         <p class="section__deck">
@@ -141,7 +147,7 @@
   <!-- ── 04 Production vs import ─────────────────────────────────────────── -->
   <section class="col section">
     <div class="section__head">
-      <p class="section__num">04</p>
+      <p class="section__genre">Structure</p>
       <div class="section__body">
         <h2 class="section__title">Qui produit, et qui ne fait que relayer</h2>
         <p class="section__deck">
@@ -171,7 +177,7 @@
   <!-- ── 05 Proximite ───────────────────────────────────────────────────── -->
   <section class="col section">
     <div class="section__head">
-      <p class="section__num">05</p>
+      <p class="section__genre">Structure</p>
       <div class="section__body">
         <h2 class="section__title">La carte des dépendances</h2>
         <p class="section__deck">
@@ -193,7 +199,7 @@
   <!-- ── 06 Corridors ───────────────────────────────────────────────────── -->
   <section class="col section">
     <div class="section__head">
-      <p class="section__num">06</p>
+      <p class="section__genre">Flux</p>
       <div class="section__body">
         <h2 class="section__title">Qui voit passer les hits en premier</h2>
         <p class="section__deck">
@@ -216,7 +222,7 @@
   <!-- ── 07 Mix editorial ───────────────────────────────────────────────── -->
   <section class="col section">
     <div class="section__head">
-      <p class="section__num">07</p>
+      <p class="section__genre">Contenu</p>
       <div class="section__body">
         <h2 class="section__title">Ce n’est pas un baromètre culturel</h2>
         <p class="section__deck">
@@ -242,7 +248,7 @@
   <!-- ── 08 Vitesse ─────────────────────────────────────────────────────── -->
   <section class="col section">
     <div class="section__head">
-      <p class="section__num">08</p>
+      <p class="section__genre">Vitesse</p>
       <div class="section__body">
         <h2 class="section__title">Combien de temps une vidéo tient</h2>
         <p class="section__deck">
@@ -263,7 +269,7 @@
   <!-- ── 09 Croissance ──────────────────────────────────────────────────── -->
   <section class="col section">
     <div class="section__head">
-      <p class="section__num">09</p>
+      <p class="section__genre">Contenu</p>
       <div class="section__body">
         <h2 class="section__title">Les vidéos qui gagnent le plus de vues</h2>
         <p class="section__deck">
@@ -284,7 +290,7 @@
   <!-- ── 10 Pouls ───────────────────────────────────────────────────────── -->
   <section class="col section">
     <div class="section__head">
-      <p class="section__num">10</p>
+      <p class="section__genre">Machine</p>
       <div class="section__body">
         <h2 class="section__title">Le pouls de la collecte</h2>
         <p class="section__deck">

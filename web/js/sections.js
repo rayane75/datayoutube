@@ -7,6 +7,7 @@ import { heatmap } from "./charts/heatmap.js";
 import { dumbbell } from "./charts/dumbbell.js";
 import { dots } from "./charts/dots.js";
 import { area } from "./charts/area.js";
+import { mur, murLegende } from "./charts/mur.js";
 import { SERIES, SEQ, gutter, catLabel } from "./scale.js";
 import { n, n1, n2, pct, compact, regionName, truncate, parseTs, clock } from "./format.js";
 
@@ -375,6 +376,40 @@ export function production(data, origines) {
           get: (r) => (parPays.get(r.region) ?? [])
             .slice(0, 4).map((o) => `${o.pays} ${pct(o.pct, 0)}`).join(" · "),
         },
+      ],
+      rows,
+    },
+  });
+}
+
+export function leMur(d) {
+  const { cols, videos, heures } = d;
+  // Jumeau tableau : les 3 300 cellules ne font pas un tableau lisible. Ce que
+  // le mur montre, c'est que quelques videos tiennent et que le reste passe —
+  // donc le tableau, c'est le palmares des tenues.
+  const tenue = new Map();
+  const meilleur = new Map();
+  cols.forEach((col, c) => col.forEach((v, i) => {
+    tenue.set(v, Math.max(tenue.get(v) ?? 0, d.tenues[c][i]));
+    meilleur.set(v, Math.min(meilleur.get(v) ?? 99, i + 1));
+  }));
+  const rows = [...tenue.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 20)
+    .map(([v, h]) => ({ ...videos[v], heures: h, meilleur: meilleur.get(v) }));
+
+  return figure({
+    title: `Le chart français, ${heures[0]} → ${heures[heures.length - 1]}`,
+    sub: "Une colonne par passe · 50 slots · la teinte marque la durée de présence",
+    plot: (w) => mur(w, d),
+    key: murLegende(),
+    table: {
+      caption: "Vidéos ayant tenu le plus longtemps sur la fenêtre",
+      columns: [
+        { label: "Vidéo", get: (r) => r.t },
+        { label: "Chaîne", get: (r) => r.c },
+        { label: "Heures au chart", get: (r) => n(r.heures) },
+        { label: "Meilleur rang", get: (r) => `n° ${n(r.meilleur)}` },
       ],
       rows,
     },

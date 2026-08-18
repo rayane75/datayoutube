@@ -1,0 +1,124 @@
+/* Le mur et le registre typographique de l'ouverture. */
+
+/* Les titres passent en Archivo, chasse etroite : lecture d'afficheur.
+   Le corps reste en pile systeme — la fonte embarquee ne sert qu'a ce role. */
+.hero__title,
+.section__title,
+.noeud__titre,
+.mur__nombre {
+  font-family: var(--display);
+  font-stretch: 78%;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+}
+
+/* ── Ouverture pleine largeur ──────────────────────────────────────────── */
+
+.ouverture {
+  padding-top: clamp(2.5rem, 1.5rem + 4vw, 5rem);
+  padding-bottom: var(--s-7);
+  border-bottom: 1px solid var(--hairline);
+}
+
+/* Titre et these cote a cote au-dela de 62rem : le bloc tient en trois lignes
+   et le mur remonte au-dessus de la ligne de flottaison. */
+.ouverture__intro { display: grid; gap: var(--s-3) var(--s-7); }
+@media (min-width: 62rem) {
+  .ouverture__intro { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: end; }
+  .ouverture__intro .eyebrow { grid-column: 1 / -1; }
+  .hero__these { padding-bottom: 0.35em; }
+}
+
+.hero__title {
+  font-size: clamp(1.9rem, 1.1rem + 2.6vw, 3.4rem);
+  line-height: 1.0;
+  letter-spacing: -0.03em;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.hero__these {
+  font-size: var(--t-deck);
+  line-height: 1.45;
+  color: var(--ink-2);
+  max-width: 46ch;
+}
+.hero__these strong { color: var(--ink); font-weight: 600; }
+
+/* ── Le mur ────────────────────────────────────────────────────────────── */
+
+.mur {
+  margin-top: var(--s-6);
+  /* Pleine largeur : c'est le seul element qui casse la colonne. */
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  padding-inline: clamp(1.25rem, 4vw, 3rem);
+}
+
+.mur__cadre { position: relative; }
+.mur__svg { display: block; width: 100%; }
+.mur__c { shape-rendering: crispEdges; }
+.mur__trace rect { shape-rendering: crispEdges; pointer-events: none; }
+.mur .hit { fill: transparent; cursor: crosshair; }
+.mur .hit:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+
+.mur__axe {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--t-eyebrow);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  padding-top: var(--s-2);
+}
+
+/* Les reperes de slot : seulement 1, 10, 25, 50 — le reste est du bruit. */
+.mur__slots {
+  position: absolute;
+  left: calc(clamp(1.25rem, 4vw, 3rem) * -1 + 0.25rem);
+  top: 0;
+  height: 100%;
+  display: none;
+}
+@media (min-width: 60rem) { .mur__slots { display: block; } }
+.mur__slot {
+  position: absolute;
+  font-size: 10px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  transform: translateY(-50%);
+}
+
+.mur__key {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  flex-wrap: wrap;
+  margin-top: var(--s-3);
+  font-size: var(--t-micro);
+  color: var(--ink-2);
+}
+.mur__key-item { display: inline-flex; align-items: center; gap: var(--s-2); }
+.mur__key-sw { width: 10px; height: 10px; border-radius: 2px; }
+.mur__key-ramp { display: inline-flex; gap: 2px; }
+.mur__key-step { width: 18px; height: 10px; border-radius: 2px; }
+.mur__key-lab { color: var(--ink-muted); }
+
+/* ── Eyebrow typee a la place des numeros ──────────────────────────────── */
+/* Ces sections ne forment pas une sequence : 01..10 numerotait du vide.
+   Le genre de constat, lui, groupe reellement. */
+
+.section__genre {
+  font-family: var(--display);
+  font-stretch: 62%;
+  font-weight: 700;
+  font-size: var(--t-eyebrow);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  padding-top: 0.5em;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mur__trace rect { transition: none; }
+}

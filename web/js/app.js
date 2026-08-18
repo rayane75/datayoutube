@@ -10,12 +10,13 @@ import { installerTheme } from "./theme.js";
 
 const POLL_MS = 60_000;
 const FILES = ["meta", "trous", "cadence", "regimes", "proximite", "corridors",
-  "mix", "serieux", "vitesse", "croissance", "pouls", "production", "origines"];
+  "mix", "serieux", "vitesse", "croissance", "pouls", "production", "origines", "mur"];
 
 const MOUNTS = {
   cadence: "c-cadence", regimes: "c-regimes", proximite: "c-proximite",
   corridors: "c-corridors", mix: "c-mix", vitesse: "c-vitesse",
   production: "c-production",
+  mur: "c-mur",
   croissance: "c-croissance", pouls: "c-pouls",
 };
 
@@ -74,6 +75,10 @@ function render(d) {
     gm_range: `${n1(Math.min(...gm))} → ${n1(Math.max(...gm))} %`,
     gb_locale: pct(d.production.find((p) => p.region === 'GB')?.locale ?? 0),
     inconnue_max: pct(Math.max(...d.production.map((p) => p.inconnue))),
+    mur_fenetre: `${d.mur[0].heures.length} dernières heures`,
+    mur_corr: n2(d.mur[0].corr_rang_tenue),
+    mur_top: `${n(d.mur[0].tenue_top10)} h`,
+    mur_bas: `${n(d.mur[0].tenue_bas10)} h`,
     actu_max: pct(actu, 2),
   });
   paintStatus(fin);
@@ -88,6 +93,7 @@ function render(d) {
     vitesse: () => S.vitesse(d.vitesse),
     croissance: () => S.croissance(d.croissance),
     pouls: () => S.pouls(d.pouls, d.trous),
+    mur: () => S.leMur(d.mur[0]),
   };
 
   for (const [key, build] of Object.entries(specs)) {

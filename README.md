@@ -40,6 +40,8 @@ l'explorateur sur la rubrique correspondante.
       index.html          prose editoriale, un chiffre lie aux donnees par [data-stat]
       explorer.html       navigation arborescente, etat dans l'URL
       css/tokens.css      palette data-viz validee (clair + sombre), echelle typo
+      css/hero.css        le mur et le registre typographique de l'ouverture
+      fonts/archivo.woff2 Archivo variable, SIL OFL 1.1 (licence jointe)
       js/charts/          barres, empilees, matrice, haltere, points, aire
       js/sections.js      une fonction par section
       js/app.js           chargement, veille, cablage
@@ -86,6 +88,23 @@ Controle de sante du lexique, a relancer apres toute edition :
     bin/db.sh -c "SELECT alias, count(DISTINCT jeu) n
                   FROM read_csv('etc/taxonomy/jeux.tsv', delim='\t', header=true)
                   GROUP BY alias HAVING n > 1;"   -- doit etre vide
+
+## L'ouverture : le mur
+Le heros de `index.html` est le chart rendu tel qu'il est : 50 slots en hauteur,
+une colonne par passe horaire, la teinte encodant depuis combien d'heures la
+video est au classement.
+
+La tenue se calcule sur TOUT l'historique, pas sur la fenetre affichee. Sinon
+toutes les videos « entrent » a la colonne 0 et le mur ne montre qu'un degrade
+gauche-droite : un artefact de bord, pas une structure.
+
+Ce qu'il donne a voir : la correlation entre rang et anciennete vaut **0,009**.
+La tenue mediane est de 14 h dans le top 10 et de 12 h aux dix derniers rangs.
+Le rang ne dit rien de la duree — il n'y a pas de sommet qui colle.
+
+Typographie : Archivo variable (SIL OFL 1.1, licence dans `web/fonts/`), axe de
+chasse conserve et regle a 78 % sur les titres. Sous-ensemble latin, 72 Ko, auto-
+hebergee — aucun CDN. Le corps reste en pile systeme.
 
 ## Classement national
 `points = somme sur les passes de (51 - rang)`. Purement national : une video
