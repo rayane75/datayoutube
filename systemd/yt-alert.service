@@ -1,0 +1,6 @@
+[Unit]
+Description=Alerte si le dashboard YouTube prend du retard
+
+[Service]
+Type=oneshot
+ExecStart=%h/Documents/ME/Projet/datayoutube/bin/alert.sh

@@ -202,3 +202,9 @@ il ne compare pas les pays entre eux.
 `yt-collect` enchaine collecte puis export ; `ExecStopPost` garantit que
 l'export tourne meme quand une region a echoue. `yt-meta` rafraichit une fois
 par jour les chaines, les categories et la liste des regions.
+
+Alerte : chaque echec de `yt-collect` lance `yt-alert` (`OnFailure=`), qui
+envoie une notification bureau si le dashboard a plus de 3 h de retard
+(`bin/alert.sh`). Une passe ratee isolee ne notifie donc pas. A installer une
+fois : `systemctl --user link "$PWD/systemd/yt-alert.service"`. Sur un serveur
+sans bureau, remplacer l'appel `busctl` par un envoi ntfy ou mail.

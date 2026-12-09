@@ -1,6 +1,7 @@
 [Unit]
 Description=Snapshot charts YouTube par pays
 After=network-online.target
+OnFailure=yt-alert.service
 
 [Service]
 Type=oneshot
