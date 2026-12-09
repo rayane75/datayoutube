@@ -104,11 +104,16 @@ if (( lines < MIN )); then
   echo "passe trop maigre ($lines < $MIN), non publiee" >&2
   rm -f "$TMP"; exit 1
 fi
+# fsync avant mv : sans lui, une coupure de courant laisse un fichier
+# rempli d'octets nuls (incident 2026-12-03T20).
+sync "$TMP"
 mv -f "$TMP" "$OUT"
 
 # Compression a 2 jours et non 30 : a 44 regions le brut fait ~35 Mo/jour,
 # le gzip ~7 Mo. Les deux derniers jours restent en clair pour l'iteration ;
 # DuckDB lit le .gz de maniere transparente via le glob *.ndjson*.
-find "$RAW" -name '*.ndjson' -mtime +2 -exec gzip -9 {} + 2>/dev/null
+find "$RAW" -name '*.ndjson' -mtime +2 -exec gzip -9 --synchronous {} +
+# --synchronous : sinon une coupure laisse un .gz de 0 octet ET l'original
+# deja supprime (incident 2026-11-30T19/T20).
 echo "OK $SLOT ${lines}l ${FAIL}KO"
 (( FAIL > 0 )) && exit 1 || exit 0
