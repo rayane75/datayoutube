@@ -25,16 +25,12 @@ JEUX=$(lex jeux.tsv); CHAINES=$(lex jeux_chaines.tsv); ARTISTES=$(lex artistes.t
 # Les regions viennent des DONNEES, pas de la config : une region tout juste
 # ajoutee a regions.txt n'a encore rien collecte et produirait un fichier vide.
 REGIONS=$("$DUCKDB" "$ROOT/data/yt.duckdb" -noheader -list -c "
-  SELECT DISTINCT region FROM read_json_auto('data/raw/*.ndjson*', union_by_name = true)
-  ORDER BY region;" 2>/dev/null)
+  SELECT DISTINCT region FROM snap ORDER BY region;" 2>/dev/null)
 [[ -z "$REGIONS" ]] && { echo "aucune region dans les donnees" >&2; exit 1; }
 
 {
+# snap : table de yt.duckdb, alimentee incrementalement par export.sh.
 cat <<'SQL'
-CREATE OR REPLACE VIEW s AS
-  SELECT * FROM read_json_auto('data/raw/*.ndjson*', union_by_name = true);
-CREATE TEMP TABLE snap AS SELECT * FROM s;
-
 CREATE TEMP TABLE cats AS SELECT * FROM (VALUES
   ('1','Film & Animation'),('2','Autos'),('10','Musique'),('15','Animaux'),
   ('17','Sport'),('19','Voyage'),('20','Gaming'),('22','People & Blogs'),
@@ -44,8 +40,10 @@ CREATE TEMP TABLE cats AS SELECT * FROM (VALUES
 
 -- Une ligne par video, tous pays confondus : sert aux rattachements.
 CREATE TEMP TABLE dv AS
-SELECT id, any_value(cat) cat, any_value(title) titre, any_value(channel) chaine,
-       any_value(channel_id) chaine_id, any_value(published) publie
+-- arg_max(x, ts) : derniere version connue. any_value changeait d'une heure a
+-- l'autre pour les ~1 850 videos dont le titre a evolue.
+SELECT id, arg_max(cat, ts) cat, arg_max(title, ts) titre, arg_max(channel, ts) chaine,
+       arg_max(channel_id, ts) chaine_id, arg_max(published, (ts, published)) publie
 FROM snap GROUP BY id;
 
 CREATE TEMP TABLE lex_jeu(jeu VARCHAR, genre VARCHAR, alias VARCHAR);
@@ -151,7 +149,7 @@ COPY (
     FROM dv d JOIN tax t USING (id) GROUP BY d.cat)
   SELECT (SELECT list(struct_pack(region := region, vids := n))
           FROM (SELECT region, count(DISTINCT id) n FROM vid GROUP BY region ORDER BY region)) pays,
-         (SELECT list(struct_pack(cat := cat, n := n, identifies := identifies))
+         (SELECT list(struct_pack(cat := cat, n := n, identifies := identifies) ORDER BY cat)
           FROM couv) couverture,
          (SELECT count(*) FROM lex_jeu) alias_jeux,
          (SELECT count(DISTINCT jeu) FROM lex_jeu) jeux,

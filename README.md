@@ -165,8 +165,11 @@ Hors depot : ~/.config/yt/env (mode 600). Jamais dans ce dossier.
 | `collect-meta.sh` | ~80 u/j (3 200 chaines, categories, regions) |
 | **Total** | **~1 090 u/j sur 10 000, soit 11 %** |
 
-`export.sh` et `export-tree.sh` ne consomment aucun quota : ils relisent les
-ndjson deja collectes.
+`export.sh` et `export-tree.sh` ne consomment aucun quota : ils travaillent sur
+la table `snap` de `data/yt.duckdb`, que `export.sh` alimente en n'ingerant que
+les ndjson modifies depuis son dernier passage (repere : `data/.ingest`).
+Reconstruction complete (~30 s) : `rm data/.ingest && bin/export.sh`. A faire
+apres avoir retire ou corrige un fichier de `data/raw/`.
 
 Volume : ~35 Mo/jour en clair, ~7 Mo/jour une fois compresse. Les passes de
 plus de 2 jours sont gzippees automatiquement ; DuckDB lit le `.gz` de maniere

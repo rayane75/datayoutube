@@ -15,10 +15,40 @@ exec 201>"$OUT/../.export.lock"
 flock -n 201 || { echo "export deja en cours"; exit 0; }
 trap 'rm -rf "$TMP"' EXIT
 
+# Ingestion incrementale dans la table snap de yt.duckdb. Relire tout data/raw
+# a chaque heure coutait ~4 min de CPU et ~5 Go de RAM, en croissance. Seuls
+# les fichiers modifies depuis la derniere ingestion sont relus ; gzip
+# conserve le mtime, donc la compression a J+2 ne declenche pas de relecture.
+# Une passe reecrite (meme slot) remplace ses lignes : cle = src.
+# Reconstruction complete : rm data/.ingest
+STAMP=data/.ingest
+[[ -f data/yt.duckdb ]] || rm -f "$STAMP"
+touch "$STAMP.next"
+NEWER=(); [[ -f "$STAMP" ]] && NEWER=(-newer "$STAMP")
+mapfile -t FILES < <(find data/raw -maxdepth 1 -name '*.ndjson*' "${NEWER[@]}" | sort)
+if (( ${#FILES[@]} )); then
+  LIST=$(printf "'%s'," "${FILES[@]}")
+  "$DUCKDB" "$ROOT/data/yt.duckdb" -init /dev/null -batch <<SQL || { echo "export: ingestion KO" >&2; exit 1; }
+CREATE TABLE IF NOT EXISTS snap (src VARCHAR, ts TIMESTAMP, region VARCHAR, rank BIGINT,
+  id VARCHAR, title VARCHAR, channel_id VARCHAR, channel VARCHAR, cat VARCHAR,
+  published TIMESTAMP, views BIGINT, likes BIGINT);
+BEGIN;
+$([[ -f "$STAMP" ]] || echo "DELETE FROM snap;")
+CREATE TEMP TABLE neuf AS
+SELECT regexp_extract(filename, '([^/]+)\.ndjson', 1) src,
+       ts, region, rank, id, title, channel_id, channel, cat, published, views, likes
+FROM read_json([${LIST%,}], format = 'newline_delimited', filename = true,
+  columns = {ts: 'TIMESTAMP', region: 'VARCHAR', rank: 'BIGINT', id: 'VARCHAR',
+             title: 'VARCHAR', channel_id: 'VARCHAR', channel: 'VARCHAR', cat: 'VARCHAR',
+             published: 'TIMESTAMP', views: 'BIGINT', likes: 'BIGINT'});
+DELETE FROM snap WHERE src IN (SELECT DISTINCT src FROM neuf);
+INSERT INTO snap SELECT * FROM neuf;
+COMMIT;
+SQL
+fi
+mv -f "$STAMP.next" "$STAMP"
+
 "$DUCKDB" "$ROOT/data/yt.duckdb" -init /dev/null -batch -noheader <<SQL || { echo "export: duckdb KO" >&2; exit 1; }
-CREATE OR REPLACE VIEW s AS
-  SELECT * FROM read_json_auto('data/raw/*.ndjson*', union_by_name = true);
-CREATE TEMP TABLE snap AS SELECT * FROM s;
 
 -- Regions assez anciennes pour entrer dans les comparaisons entre pays.
 -- Une region ajoutee hier n'a vu passer que quelques videos : elle paraitrait
@@ -29,7 +59,7 @@ SELECT region, date_diff('day', min(ts), max(ts)) jours, min(ts) depuis
 FROM snap GROUP BY region
 HAVING date_diff('day', min(ts), max(ts)) >= 7;
 
-CREATE TEMP TABLE comp AS SELECT snap.* FROM snap SEMI JOIN reg_ok USING (region);
+CREATE TEMP VIEW comp AS SELECT snap.* FROM snap SEMI JOIN reg_ok USING (region);
 
 -- Chaines : derniere observation de chacune. Absent = pas encore collecte.
 CREATE TEMP TABLE ch AS
@@ -51,10 +81,11 @@ COPY (
   attendu AS (SELECT date_diff('hour', debut, fin) + 1 h FROM k),
   sem AS (
     SELECT count(*) paires,
-           round(100.0 * count(*) FILTER (WHERE nv = 1) / count(*), 2) pct_identiques,
+           round(100.0 * count(*) FILTER (WHERE ecart = 0) / count(*), 2) pct_identiques,
            max(ecart) ecart_max
-    FROM (SELECT count(DISTINCT views) nv, max(views) - min(views) ecart
-          FROM snap GROUP BY ts, id HAVING count(DISTINCT region) > 1))
+    -- min/max plutot que count(DISTINCT) : meme resultat, 3x moins de CPU.
+    FROM (SELECT max(views) - min(views) ecart
+          FROM snap GROUP BY ts, id HAVING min(region) <> max(region)))
   SELECT k.*, attendu.h passes_attendues,
          round(100.0 * k.passes / attendu.h, 1) completude,
          sem.paires, sem.pct_identiques, sem.ecart_max,
@@ -143,7 +174,7 @@ COPY (
 
 -- 6. Vitesse : duree de vie et delai d'entree --------------------------------
 COPY (
-  WITH b AS (SELECT region, id, min(ts) e, max(ts) x, any_value(published) pub FROM comp GROUP BY 1, 2),
+  WITH b AS (SELECT region, id, min(ts) e, max(ts) x, arg_max(published, (ts, published)) pub FROM comp GROUP BY 1, 2),
        bornes AS (SELECT min(ts) t0, max(ts) t1 FROM comp),
        vie AS (SELECT region,
                       round(median(date_diff('hour', e, x)), 1) vie_med,
@@ -162,7 +193,8 @@ COPY (
 COPY (
   WITH g AS (SELECT id, ts, max(views) v FROM snap GROUP BY 1, 2),
        d AS (SELECT id, max(v) - min(v) gain, max(v) vmax FROM g GROUP BY id HAVING count(*) >= 4),
-       p AS (SELECT id, any_value(title) titre, any_value(channel) chaine,
+       -- arg_max(x, ts) : la version la plus recente du titre, pas une au hasard.
+       p AS (SELECT id, arg_max(title, ts) titre, arg_max(channel, ts) chaine,
                     count(DISTINCT region) pays, min(rank) meilleur FROM snap GROUP BY id)
   SELECT p.id, p.titre, p.chaine, p.pays, p.meilleur, d.gain, d.vmax
   FROM p JOIN d USING (id) ORDER BY d.gain DESC LIMIT 20
@@ -208,7 +240,7 @@ COPY (
        f AS (SELECT fr.*, tenue.t FROM fr JOIN tenue USING (ts, id), bornes
              WHERE fr.ts > bornes.t1 - INTERVAL 71 HOUR),
        h AS (SELECT ts, dense_rank() OVER (ORDER BY ts) - 1 col FROM (SELECT DISTINCT ts FROM f)),
-       v AS (SELECT id, any_value(title) t, any_value(channel) c,
+       v AS (SELECT id, arg_max(title, ts) t, arg_max(channel, ts) c,
                     dense_rank() OVER (ORDER BY id) - 1 vi
              FROM f GROUP BY id),
        cel AS (SELECT h.col, f.rank, v.vi, f.t FROM f JOIN h USING (ts) JOIN v USING (id)),
