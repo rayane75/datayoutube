@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Controle quotidien (yt-health.timer) : notifie si la collecte a eu des trous
-# sur les dernieres 24 h ou si le quota a depasse le plafond. Complete
+# sur les dernieres 24 h, si yt-meta est en panne ou si le quota a depasse le
+# plafond. Complete
 # alert.sh, qui ne voit que le retard du dashboard au moment d'un echec.
 set -uo pipefail
 
@@ -34,11 +35,15 @@ for j in "$(quota_jour)" "$(TZ=America/Los_Angeles date -d yesterday +%F)"; do
   (( u > quota )) && quota=$u
 done
 
+# Pays des chaines : yt-meta tourne chaque jour et trouve toujours des nouvelles.
+meta=$(find "$DATA/ref" -name 'channels-*.ndjson' -mtime -3 2>/dev/null | wc -l)
+
 msg=()
 (( chart >= SEUIL_TROUS )) && msg+=("$chart passes de chart manquantes sur 24 h ($regions region(s))")
 (( suivi >= SEUIL_TROUS )) && msg+=("$suivi passes de suivi manquantes sur 24 h")
+(( meta == 0 )) && msg+=("aucun releve de chaines depuis 3 jours (yt-meta)")
 (( quota > QUOTA_MAX )) && msg+=("quota a $quota u, plafond $QUOTA_MAX")
 
-echo "chart=$chart suivi=$suivi quota=$quota"
+echo "chart=$chart suivi=$suivi quota=$quota releves_chaines_3j=$meta"
 (( ${#msg[@]} == 0 )) && exit 0
 notifier "datayoutube : collecte incomplete" "$(printf '%s. ' "${msg[@]}")"
