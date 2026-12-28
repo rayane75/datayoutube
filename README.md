@@ -15,6 +15,7 @@ Snapshots horaires du chart `mostPopular` de l'API YouTube Data v3, par pays.
     set -a; . ~/.config/yt/env; set +a
     bin/collect.sh                       # une passe : 42 regions -> data/raw/
     bin/collect-meta.sh                  # chaines, categories, regions (1x/jour)
+    bin/collect-track.sh                 # suivi 7 jours -> data/track/
     bin/export.sh                        # agregats -> web/data/*.json + arbre
     bin/serve.sh                         # dashboard sur http://127.0.0.1:8099
     bin/db.sh -c "SELECT count(*) FROM s;"
@@ -155,6 +156,71 @@ le recouvrement de catalogues n'en etait qu'un proxy. Voir `bin/collect-meta.sh`
 `videoCategories.list` expose 31 categories avec libelles localises, contre les
 15 que le projet codait en dur. `i18nRegions.list` en liste 111 supportees.
 
+## Suivi 7 jours
+Une video n'est observee que tant qu'elle est dans un chart ; or 96 % en
+sortent avant 7 jours (`docs/ETAT.md`, point 4). `bin/collect-track.sh` releve
+les statistiques (`videos.list?part=statistics`, 50 ids = 1 unite) de toute
+video vue pour la premiere fois au chart (toutes regions) il y a moins de
+7 jours, qu'elle y soit encore ou non.
+
+Cadence selon l'age depuis la premiere observation : chaque heure avant 24 h,
+toutes les 3 h avant 72 h, toutes les 12 h jusqu'a 7 jours, soit 48 releves par
+video. Une video est due quand son dernier releve depasse ce pas, moins
+15 min de tolerance. Ce dernier releve est lu dans `data/track/`, pas dans la
+base : relancer le script dans l'heure ne coute rien.
+
+    data/track/AAAAMMJJTHH.ndjson   ts, video_id, views, likes, comments, status
+
+- `status` vaut `ok` si la video est dans la reponse, `absent` sinon
+  (supprimee, privee ou bloquee).
+- Un compteur masque vaut null, pas 0.
+- `views` est GLOBAL, comme dans `snap`.
+- Une seconde passe dans la meme heure ecrit `AAAAMMJJTHHMMSS.ndjson` : aucun
+  fichier n'est jamais ecrase.
+- Les fichiers de plus de 2 jours (`find -mtime +2`) sont gzippes, comme ceux
+  de `data/raw/`.
+- Chaque lot est verifie avant ecriture : exactement une ligne JSON par id
+  demande.
+
+Plafonds :
+- `TRACK_MAX_UNITS` unites par passe (defaut 120, au plus 300) ;
+- `TRACK_MAX_UNITS_DAY` unites par jour de quota, toutes passes de
+  `collect-track` confondues, d'apres le journal de quota (defaut 5 400 =
+  7 000 - 1 008 chart - 497 chaines - marge). Il borne aussi les relances
+  manuelles.
+
+Au-dela, les videos les plus jeunes passent d'abord. Le nombre d'ids reportes
+est journalise, et ces ids sont dus a la passe suivante. Pas de `--retry` : un
+lot en echec est simplement du a la passe suivante. Un 403 (quota, cle) ou
+3 echecs consecutifs arretent la passe.
+
+Dans `yt.duckdb`, ingere par `export.sh` (repere `data/.ingest-track`) :
+
+| Objet | Contenu |
+|---|---|
+| `track` | une ligne par releve ; `src` = nom du fichier |
+| `track_last` | derniere statistique connue par video, et son dernier statut |
+| `track_7d` | vues a J+1, J+3 et J+7 apres la premiere observation : releve le plus proche, a 1,5 h (J+1), 3,5 h (J+3) ou 12,5 h (J+7) au plus, et `ecart_jN_h` = releve - echeance ; NULL sinon, et tant que l'echeance n'est pas passee |
+
+Un `ecart_jN_h` positif signale une donnee posterieure a l'echeance : un
+backtest qui decide a l'echeance doit l'exclure. Une valeur peut encore
+s'affiner pendant la tolerance qui suit l'echeance.
+
+Les vues sont definies dans `sql/track.sql`. Un echec d'ingestion du suivi ne
+bloque pas le dashboard : le repere n'avance pas et la passe suivante
+reessaie. Pour reconstruire cette seule table :
+`rm data/.ingest-track && bin/export.sh`.
+
+Journal de quota : chaque passe ajoute une ligne a `data/quota/AAAA-MM-JJ.tsv`
+(`ts`, `script`, `unites`, `note`), un fichier par jour de quota YouTube, qui
+commence a minuit heure du Pacifique. La fonction est `quota_log`, dans
+`bin/_common.sh` ; seul `collect-track.sh` l'appelle pour l'instant.
+
+`collect-track.sh` ouvre `yt.duckdb` en lecture seule, sous le verrou de
+`export.sh` (`web/.export.lock`), pendant quelques dixiemes de seconde. La cle
+API passe en en-tete via une config curl lue sur stdin, jamais en argument :
+elle n'apparait pas dans `ps`.
+
 ## Cle API
 Hors depot : ~/.config/yt/env (mode 600). Jamais dans ce dossier.
 
@@ -163,15 +229,21 @@ Hors depot : ~/.config/yt/env (mode 600). Jamais dans ce dossier.
 |---|---|
 | `collect.sh` | 42 regions x 24 passes = **1 008 u/j** |
 | `collect-meta.sh` | ~80 u/j (3 200 chaines, categories, regions) |
-| **Total** | **~1 090 u/j sur 10 000, soit 11 %** |
+| `collect-track.sh` | 765 u/j en mediane, 830 le pire jour (mesure du 09 au 27/12/2026 ; la simulation de `docs/ETAT.md` point 5 donnait 761 et 838) ; plafond 120 u par passe = **2 880 u/j** |
+| **Total** | **~1 850 u/j sur 10 000, soit 18 %** ; pire cas ~3 970 u/j |
 
-`export.sh` et `export-tree.sh` ne consomment aucun quota : ils travaillent sur
-la table `snap` de `data/yt.duckdb`, que `export.sh` alimente en n'ingerant que
-les ndjson modifies depuis son dernier passage (repere : `data/.ingest`).
-Reconstruction complete (~30 s) : `rm data/.ingest && bin/export.sh`. A faire
-apres avoir retire ou corrige un fichier de `data/raw/`.
+`export.sh` et `export-tree.sh` ne consomment aucun quota. Ils travaillent sur
+les tables `snap` et `track` de `data/yt.duckdb`, que `export.sh` alimente en
+n'ingerant que les ndjson modifies depuis son dernier passage (reperes
+`data/.ingest` et `data/.ingest-track`).
+- Reconstruction complete de `snap` (~30 s) : `rm data/.ingest && bin/export.sh`,
+  a faire apres avoir retire ou corrige un fichier de `data/raw/`.
+- L'ingestion tourne en `-bail` : une erreur abandonne la transaction au lieu
+  de valider la suite.
 
-Volume : ~35 Mo/jour en clair, ~7 Mo/jour une fois compresse. Les passes de
+Volume : ~35 Mo/jour en clair, ~7 Mo/jour une fois compresse. Le suivi
+ajoute ~38 000 lignes par jour d'environ 111 octets, soit ~4,2 Mo/jour en clair
+et ~0,8 Mo/jour une fois compresse (mesure au 28/12/2026). Les passes de
 plus de 2 jours sont gzippees automatiquement ; DuckDB lit le `.gz` de maniere
 transparente via le glob `data/raw/*.ndjson*`.
 
@@ -203,8 +275,19 @@ il ne compare pas les pays entre eux.
 l'export tourne meme quand une region a echoue. `yt-meta` rafraichit une fois
 par jour les chaines, les categories et la liste des regions.
 
+Suivi 7 jours, a installer une fois :
+
+    systemctl --user link "$PWD/systemd/yt-track.service" "$PWD/systemd/yt-track.timer"
+    systemctl --user enable --now yt-track.timer
+
+`yt-track` passe a :20, apres l'export de `yt-collect`, qui part entre :00 et
+:05.
+
 Alerte : chaque echec de `yt-collect` lance `yt-alert` (`OnFailure=`), qui
 envoie une notification bureau si le dashboard a plus de 3 h de retard
 (`bin/alert.sh`). Une passe ratee isolee ne notifie donc pas. A installer une
 fois : `systemctl --user link "$PWD/systemd/yt-alert.service"`. Sur un serveur
 sans bureau, remplacer l'appel `busctl` par un envoi ntfy ou mail.
+`yt-track` declenche le meme `OnFailure=`. Mais `alert.sh` ne regarde que
+`meta.json` : tant que le dashboard est a jour, aucun echec du suivi ne
+notifie, meme repete (a traiter au run 02).

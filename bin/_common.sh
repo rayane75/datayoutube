@@ -20,3 +20,16 @@ find_duckdb() {
   echo "Definissez DUCKDB=/chemin/vers/duckdb, ou ajoutez-le au PATH." >&2
   return 1
 }
+
+# Journal de quota : quota_log <script> <unites> [note]
+# Une ligne par passe dans data/quota/AAAA-MM-JJ.tsv : ts, script, unites, note.
+# Le fichier est celui du jour de quota YouTube, qui commence a minuit heure du
+# Pacifique et non a minuit UTC : c'est ce jour-la que plafonne l'API.
+quota_file() {
+  echo "${DYT_DATA:-$ROOT/data}/quota/$(TZ=America/Los_Angeles date +%F).tsv"
+}
+quota_log() {
+  local f; f=$(quota_file)
+  mkdir -p "$(dirname "$f")"
+  printf '%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$1" "$2" "${3:-}" >> "$f"
+}
