@@ -226,7 +226,7 @@ code {
   max-width: var(--measure);
 }
 
-.section__body { grid-column: 2; }
+.section__body { grid-column: 2; min-width: 0; }
 
 @media (max-width: 40rem) {
   .section__head { grid-template-columns: 1fr; gap: var(--s-2); }

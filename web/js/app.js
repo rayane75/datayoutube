@@ -7,11 +7,12 @@ import { setLoading } from "./figure.js";
 import { n, n1, n2, pct, compact, parseTs, clock, ago } from "./format.js";
 import * as S from "./sections.js";
 import * as Sante from "./sante.js";
+import * as Langues from "./langues.js";
 import { installerTheme } from "./theme.js";
 
 const POLL_MS = 60_000;
 const FILES = ["meta", "trous", "cadence", "regimes", "proximite", "corridors",
-  "mix", "serieux", "vitesse", "croissance", "pouls", "production", "origines", "mur", "sante"];
+  "mix", "serieux", "vitesse", "croissance", "pouls", "production", "origines", "mur", "sante", "permeabilite"];
 
 const MOUNTS = {
   cadence: "c-cadence", regimes: "c-regimes", proximite: "c-proximite",
@@ -19,6 +20,7 @@ const MOUNTS = {
   production: "c-production",
   mur: "c-mur",
   croissance: "c-croissance", pouls: "c-pouls",
+  permeabilite: "c-permeabilite",
   completude: "c-completude", trousRecents: "c-trous", quota: "c-quota",
 };
 
@@ -30,6 +32,12 @@ const load = (name) =>
     if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
     return r.json();
   });
+
+// Seul fichier facultatif : sans lui, sa section est masquee, pas la page.
+const lire = (name) => (name !== "permeabilite" ? load(name) : load(name).catch((err) => {
+  console.warn(err.message);
+  return null;
+}));
 
 /** Remplit tous les [data-stat] — aucun chiffre n'est ecrit en dur dans la page. */
 function bindStats(values) {
@@ -58,6 +66,8 @@ function render(d) {
   const fin = parseTs(meta.fin);
   const gel = Math.max(...d.cadence.map((c) => c.max_gel_h));
   const gm = d.serieux.map((s) => s.pct_gaming_musique);
+  const langues = d.permeabilite?.[0].cellules.length ? d.permeabilite[0] : null;
+  document.getElementById("langues").hidden = !langues;
   const actu = Math.max(...d.serieux.map((s) => s.pct_actu_edu));
 
   bindStats({
@@ -82,6 +92,7 @@ function render(d) {
     mur_top: `${n(d.mur[0].tenue_top10)} h`,
     mur_bas: `${n(d.mur[0].tenue_bas10)} h`,
     actu_max: pct(actu, 2),
+    ...(langues && Langues.chiffres(langues)),
   });
   paintStatus(fin);
 
@@ -96,6 +107,7 @@ function render(d) {
     croissance: () => S.croissance(d.croissance),
     pouls: () => S.pouls(d.pouls, d.trous),
     mur: () => S.leMur(d.mur[0]),
+    ...(langues && { permeabilite: () => Langues.permeabilite(langues) }),
     completude: () => Sante.completude(d.sante[0].completude),
     trousRecents: () => Sante.trousRecents(d.sante[0].trous),
     quota: () => Sante.quota(d.sante[0].quota, d.sante[0].quota_max),
@@ -141,7 +153,7 @@ function fail(err) {
 async function refresh(first = false) {
   if (!first) Object.values(figs).forEach((f) => setLoading(f.node, true));
   try {
-    const parts = await Promise.all(FILES.map(load));
+    const parts = await Promise.all(FILES.map(lire));
     render(Object.fromEntries(FILES.map((k, i) => [k, parts[i]])));
     lastPass = parts[0][0].fin;
   } catch (err) {

@@ -15,6 +15,7 @@ TMP="$OUT/.tmp"
 TAX="$ROOT/etc/taxonomy"
 . "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/_common.sh"
 DUCKDB=$(find_duckdb) || exit 1
+verrou_export || exit 1
 mkdir -p "$TMP" "$TAX"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -54,7 +55,10 @@ SQL
 [[ -n "$JEUX" ]] && echo "INSERT INTO lex_jeu SELECT * FROM read_csv('$JEUX', delim='\t', header=true,
   columns={'jeu':'VARCHAR','genre':'VARCHAR','alias':'VARCHAR'});"
 [[ -n "$CHAINES" ]] && echo "INSERT INTO lex_chaine SELECT * FROM read_csv('$CHAINES', delim='\t', header=true,
-  columns={'chaine':'VARCHAR','jeu':'VARCHAR','genre':'VARCHAR'});"
+  columns={'chaine':'VARCHAR','jeu':'VARCHAR','genre':'VARCHAR'})
+  -- Une chaine rattachee a plusieurs jeux ne dit rien du jeu, et dupliquerait
+  -- ses videos dans la jointure : le titre et l'inference decident.
+  QUALIFY count(*) OVER (PARTITION BY chaine) = 1;"
 [[ -n "$ARTISTES" ]] && echo "INSERT INTO lex_artiste SELECT * FROM read_csv('$ARTISTES', delim='\t', header=true,
   columns={'artiste':'VARCHAR','genre':'VARCHAR'});"
 
@@ -94,7 +98,8 @@ SELECT id, nullif(trim(a), '') artiste FROM (
   FROM dv WHERE cat = '10');
 
 -- 4. Deux niveaux de regroupement, dependants de la categorie.
-CREATE TEMP TABLE tax AS
+-- Table persistante : la vue video_dim (sql/langues.sql) s'en sert aussi.
+CREATE OR REPLACE TABLE video_tax AS
 SELECT d.id,
   CASE d.cat
     WHEN '20' THEN coalesce(jt.genre, lc.genre, ji.genre, 'Non identifié')
@@ -136,7 +141,7 @@ COPY (
   SELECT v.id, d.titre, d.chaine, d.cat, c.cat_nom, t.g1, t.g2, t.src,
          v.points, v.heures, v.meilleur, v.vues, v.likes,
          strftime(d.publie::TIMESTAMP, '%Y-%m-%d') publie
-  FROM vid v JOIN dv d USING (id) JOIN tax t USING (id) LEFT JOIN cats c ON c.cat = d.cat
+  FROM vid v JOIN dv d USING (id) JOIN video_tax t USING (id) LEFT JOIN cats c ON c.cat = d.cat
   WHERE v.region = '$R' ORDER BY v.points DESC
 ) TO '$TMP/$R.json' (FORMAT json, ARRAY true);
 SQL
@@ -146,7 +151,7 @@ cat <<SQL
 COPY (
   WITH couv AS (
     SELECT d.cat, count(*) n, count(*) FILTER (WHERE t.src <> 'aucun') identifies
-    FROM dv d JOIN tax t USING (id) GROUP BY d.cat)
+    FROM dv d JOIN video_tax t USING (id) GROUP BY d.cat)
   SELECT (SELECT list(struct_pack(region := region, vids := n))
           FROM (SELECT region, count(DISTINCT id) n FROM vid GROUP BY region ORDER BY region)) pays,
          (SELECT list(struct_pack(cat := cat, n := n, identifies := identifies) ORDER BY cat)

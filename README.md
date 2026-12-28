@@ -32,7 +32,7 @@ fichier de `data/raw/` n'est jamais ecrase.
 ES imposent un serveur : `file://` ne marche pas, d'ou `bin/serve.sh`.
 
 Deux pages :
-- `index.html` — l'analyse, onze sections, lecture lineaire.
+- `index.html` — l'analyse, douze sections, lecture lineaire.
 - `explorer.html` — l'explorateur : pays > categorie > genre > jeu/artiste > videos.
 
 La page d'analyse relit `web/data/meta.json` toutes les 60 s et ne recharge
@@ -50,6 +50,7 @@ l'explorateur sur la rubrique correspondante.
       js/charts/          barres, empilees, matrice, haltere, points, aire
       js/sections.js      une fonction par section
       js/sante.js         section « sante de la collecte »
+      js/langues.js       section « langues et barrieres »
       js/app.js           chargement, veille, cablage
       js/explorer/        arbre, niveaux, cartes video, routage par hash
 
@@ -68,7 +69,8 @@ donc derives, et le dashboard le dit explicitement :
 Regles d'attribution, dans l'ordre :
 1. alias trouve dans le titre — l'alias le PLUS LONG gagne, sinon
    « Mario Kart » serait avale par « Mario » ;
-2. chaine listee explicitement dans `jeux_chaines.tsv` ;
+2. chaine listee explicitement dans `jeux_chaines.tsv`, sauf si elle y est
+   rattachee a plusieurs jeux : elle ne dit alors pas lequel ;
 3. inference : une chaine dont >= 60 % des titres reconnus (et >= 3) pointent
    le meme jeu transmet ce jeu a ses autres videos ;
 4. sinon « Non identifie » — jamais reparti au hasard, et le taux de
@@ -242,6 +244,55 @@ complete, puis la plus ancienne. A partir de 45 videos une passe compte comme
 complete, car YouTube en renvoie 44 a 50 selon l'heure. Les fichiers de
 `data/raw/` restent tous en place.
 
+## Langues et barrieres
+Ce qui traverse une frontiere linguistique, et ce qui n'y arrive pas. Tout est
+derive de `snap` par `sql/langues.sql` ; `bin/export-langues.sh` recree les vues et
+publie `web/data/permeabilite.json` a chaque export. Aucun appel API.
+
+| Objet | Contenu |
+|---|---|
+| `regions_lang` | `region, lang` : langues principales, lues dans `etc/regions_lang.tsv` (editable) |
+| `entrees` | une ligne par (video, region) : premiere observation, premier top 20, `points`, `heures`, meilleur rang |
+| `video_dim` | une ligne par video vue depuis le 17/08/2026 22h : langue sur 2 lettres, duree, `is_short`, pays de la chaine, licence, categorie, jeu, artiste, genre, pays ou elle est bloquee, premiere observation par region |
+| `traversee` | (video, region) ou la langue n'est pas une langue principale de la region ; `musique` a part |
+| `permeabilite` | par langue, region cible, periode (`tout` ou `AAAA-MM`) et classe (`Toutes`, `Musique`, `Gaming`, `Autres`) : part des videos entrees dans le top 20 d'une region de leur langue qui sont au chart cible sous 7 jours |
+| `barriere_fr` | videos non francaises fortes dans au moins 3 regions de leur langue, absentes du chart FR pendant 7 jours |
+
+    bin/db.sh -c "SELECT titre, chaine, lang, classe, points, regions
+                  FROM barriere_fr ORDER BY points DESC LIMIT 20;"
+
+A savoir avant d'interpreter :
+- `lang` est DECLAREE par le createur. Elle manque pour 1,8 % des videos.
+- Entrer au chart est un signal national. `views` est global et n'intervient
+  nulle part ici.
+- `permeabilite` ecarte les videos bloquees dans la cible, et toute fenetre de
+  7 jours touchee par un trou ou inachevee : 64 % des couples (video, cible).
+  Sans filtrer les trous, les taux bougent de 0,1 point en moyenne, moins de 5 au plus.
+- `region_source` = vrai : la langue est une langue de la cible. Le taux n'est
+  alors pas une traversee.
+- Deux cibles ne se comparent pas directement. Les charts belge et suisse se
+  renouvellent environ 4 fois moins vite que le francais et laissent entrer
+  moins de videos, y compris en francais (BE 26 %, CH 7 %).
+- `barriere_fr` retient `points >= 3 600`, le quart superieur des videos presentes
+  dans 3 regions de leur langue (P75 = 3 629 au 28/12/2026).
+- Hors francais, seuls l'anglais, l'espagnol, l'arabe et l'allemand ont 3 regions
+  parmi les 42 : le japonais, le coreen, le portugais ou l'hindi ne peuvent PAS
+  apparaitre dans `barriere_fr`. Leur absence ne dit rien.
+- Ces points sont cumules sur les regions de la langue : l'anglais en a 8,
+  l'allemand et l'arabe 3. Le score ne se compare donc pas d'une langue a l'autre.
+- `points` y couvre toute la vie de la video : ne pas s'en servir comme
+  variable connue a l'avance dans un backtest.
+- Le dashboard n'affiche une langue qu'a partir de 100 videos mesurees, et une
+  region qu'a partir de 50 dans chacune de ces langues. Une region neuve met donc
+  plusieurs semaines a y paraitre.
+- Les vues lisent `etc/` et `data/ref/` par chemin relatif : ouvrir la base depuis
+  la racine du projet, ce que fait `bin/db.sh`.
+
+Retour arriere : l'ancien `export.sh` attend une table `snap` sans les quatre
+colonnes ajoutees. Apres le `git revert`, et une copie verifiee de la base :
+
+    bin/db.sh -c "DROP TABLE snap;" && rm data/.ingest && bin/export.sh
+
 ## Redondance (non deployee)
 Un second collecteur sur une autre machine (VPS) comblerait les coupures de
 courant et de reseau. La meme cle suffit : 1 008 u/j de plus.
@@ -304,11 +355,11 @@ sont dans `bin/lib/quota.sh` :
 
 Avant le 28/12/2026, seul `collect-track.sh` y ecrivait.
 
-`export.sh` et `export-tree.sh` ne consomment aucun quota. Ils travaillent sur
+`export.sh`, `export-tree.sh` et `export-langues.sh` ne consomment aucun quota. Ils travaillent sur
 les tables `snap` et `track` de `data/yt.duckdb`, que `export.sh` alimente en
 n'ingerant que les ndjson modifies depuis son dernier passage (reperes
 `data/.ingest` et `data/.ingest-track`).
-- Reconstruction complete de `snap` (~30 s) : `rm data/.ingest && bin/export.sh`,
+- Reconstruction complete de `snap` (~45 s) : `rm data/.ingest && bin/export.sh`,
   a faire apres avoir retire ou corrige un fichier de `data/raw/`.
 - L'ingestion tourne en `-bail` : une erreur abandonne la transaction au lieu
   de valider la suite.
@@ -330,11 +381,17 @@ passes anterieures les portent a NULL. Concretement, `duration_s`, `lang`,
 `topics`, `rr_blocked_here` n'existent qu'a partir de la passe du 17/08/2026
 22h ; toute requete dessus doit filtrer les NULL ou borner la periode.
 
+La table `snap` porte aussi `duration_s`, `lang`, `licensed` et
+`rr_blocked_here` depuis le 29/12/2026, NULL avant le 17/08/2026 22h. Ajouter une
+colonne : la declarer dans l'appel a `ingest snap` de `bin/export.sh`, puis
+`rm data/.ingest && bin/export.sh`, apres une copie de `data/yt.duckdb`.
+
 Le pays de la chaine, lui, s'applique RETROACTIVEMENT a tout l'historique :
 il se rattache par `channel_id`, pas par passe.
 
 ## Ajouter une region
-Une ligne dans `etc/regions.txt` suffit. Mais une region neuve n'a pas
+Une ligne dans `etc/regions.txt`, et une dans `etc/regions_lang.tsv` pour ses
+langues (`export-langues.sh` signale un oubli). Mais une region neuve n'a pas
 d'historique : elle paraitrait ultra-exclusive et jamais premiere. Les
 graphiques comparatifs de `web/` l'ecartent donc tant qu'elle n'a pas
 **7 jours** d'observation (table `reg_ok` dans `bin/export.sh`). Elle y entre

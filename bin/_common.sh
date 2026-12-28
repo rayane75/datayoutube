@@ -30,3 +30,11 @@ notifier() {
     org.freedesktop.Notifications Notify susssasa{sv}i \
     "datayoutube" 0 dialog-warning "$1" "$2" 0 1 urgency y 2 0 >/dev/null
 }
+
+# verrou_export : prend le verrou de export.sh pour un script qui ecrit dans
+# yt.duckdb. Sans effet si export.sh, qui l'a deja, est l'appelant.
+verrou_export() {
+  [[ -n "${DYT_VERROU:-}" ]] && return 0
+  exec 201>"${DYT_WEB:-$ROOT/web}/.export.lock"
+  flock -w 300 201 || { echo "base occupee depuis 5 min (web/.export.lock)" >&2; return 1; }
+}
