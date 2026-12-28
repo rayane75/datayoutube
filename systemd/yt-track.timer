@@ -1,0 +1,13 @@
+[Unit]
+Description=Suivi 7 jours, horaire, 20 min apres yt-collect
+
+[Timer]
+# yt-collect part entre :00 et :05 (RandomizedDelaySec=300) et son export
+# finit vers :07. A :20, le verrou de yt.duckdb est libre et la passe de
+# l'heure deja ingeree : les videos entrees au chart sont suivies des l'heure.
+OnCalendar=*-*-* *:20:00
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

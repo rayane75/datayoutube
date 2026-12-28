@@ -15,38 +15,56 @@ exec 201>"$OUT/../.export.lock"
 flock -n 201 || { echo "export deja en cours"; exit 0; }
 trap 'rm -rf "$TMP"' EXIT
 
-# Ingestion incrementale dans la table snap de yt.duckdb. Relire tout data/raw
-# a chaque heure coutait ~4 min de CPU et ~5 Go de RAM, en croissance. Seuls
-# les fichiers modifies depuis la derniere ingestion sont relus ; gzip
+# Ingestion incrementale des ndjson dans yt.duckdb. Relire tout data/raw a
+# chaque heure coutait ~4 min de CPU et ~5 Go de RAM, en croissance. Seuls les
+# fichiers modifies depuis le dernier passage (repere STAMP) sont relus ; gzip
 # conserve le mtime, donc la compression a J+2 ne declenche pas de relecture.
-# Une passe reecrite (meme slot) remplace ses lignes : cle = src.
-# Reconstruction complete : rm data/.ingest
-STAMP=data/.ingest
-[[ -f data/yt.duckdb ]] || rm -f "$STAMP"
-touch "$STAMP.next"
-NEWER=(); [[ -f "$STAMP" ]] && NEWER=(-newer "$STAMP")
-mapfile -t FILES < <(find data/raw -maxdepth 1 -name '*.ndjson*' "${NEWER[@]}" | sort)
-if (( ${#FILES[@]} )); then
-  LIST=$(printf "'%s'," "${FILES[@]}")
-  "$DUCKDB" "$ROOT/data/yt.duckdb" -init /dev/null -batch <<SQL || { echo "export: ingestion KO" >&2; exit 1; }
-CREATE TABLE IF NOT EXISTS snap (src VARCHAR, ts TIMESTAMP, region VARCHAR, rank BIGINT,
-  id VARCHAR, title VARCHAR, channel_id VARCHAR, channel VARCHAR, cat VARCHAR,
-  published TIMESTAMP, views BIGINT, likes BIGINT);
+# Un fichier reecrit remplace ses lignes : cle = src (nom sans .ndjson[.gz]).
+# Repere absent = reconstruction complete de la table.
+# -bail : sans lui, le CLI continue apres une erreur et le COMMIT valide la
+# suite. Une reconstruction (DELETE) suivie d'un echec de lecture viderait la
+# table. Avec lui, la transaction est abandonnee et la table reste intacte.
+#   ingest TABLE DIR STAMP COLONNES [SQL_APRES]
+ingest() {
+  local table=$1 dir=$2 stamp=$3 cols=$4 apres=${5:-} newer=() files list
+  [[ -d "$dir" ]] || return 0
+  touch "$stamp.next"
+  [[ -f "$stamp" ]] && newer=(-newer "$stamp")
+  mapfile -t files < <(find "$dir" -maxdepth 1 -name '*.ndjson*' "${newer[@]}" | sort)
+  if (( ${#files[@]} )); then
+    list=$(printf "'%s'," "${files[@]}")
+    "$DUCKDB" "$ROOT/data/yt.duckdb" -init /dev/null -batch -bail <<SQL || return 1
 BEGIN;
-$([[ -f "$STAMP" ]] || echo "DELETE FROM snap;")
 CREATE TEMP TABLE neuf AS
-SELECT regexp_extract(filename, '([^/]+)\.ndjson', 1) src,
-       ts, region, rank, id, title, channel_id, channel, cat, published, views, likes
-FROM read_json([${LIST%,}], format = 'newline_delimited', filename = true,
-  columns = {ts: 'TIMESTAMP', region: 'VARCHAR', rank: 'BIGINT', id: 'VARCHAR',
-             title: 'VARCHAR', channel_id: 'VARCHAR', channel: 'VARCHAR', cat: 'VARCHAR',
-             published: 'TIMESTAMP', views: 'BIGINT', likes: 'BIGINT'});
-DELETE FROM snap WHERE src IN (SELECT DISTINCT src FROM neuf);
-INSERT INTO snap SELECT * FROM neuf;
+SELECT regexp_extract(filename, '([^/]+)\.ndjson', 1) src, * EXCLUDE (filename)
+FROM read_json([${list%,}], format = 'newline_delimited', filename = true, columns = {$cols});
+CREATE TABLE IF NOT EXISTS $table AS FROM neuf LIMIT 0;
+$([[ -f "$stamp" ]] || echo "DELETE FROM $table;")
+DELETE FROM $table WHERE src IN (SELECT DISTINCT src FROM neuf);
+INSERT INTO $table SELECT * FROM neuf;
+$apres
 COMMIT;
 SQL
-fi
-mv -f "$STAMP.next" "$STAMP"
+  fi
+  mv -f "$stamp.next" "$stamp"
+}
+
+# Base absente : toutes les tables sont a reconstruire, quel que soit le repere.
+[[ -f data/yt.duckdb ]] || rm -f data/.ingest data/.ingest-track
+
+ingest snap data/raw data/.ingest \
+  "ts: 'TIMESTAMP', region: 'VARCHAR', rank: 'BIGINT', id: 'VARCHAR',
+   title: 'VARCHAR', channel_id: 'VARCHAR', channel: 'VARCHAR', cat: 'VARCHAR',
+   published: 'TIMESTAMP', views: 'BIGINT', likes: 'BIGINT'" \
+  || { echo "export: ingestion KO" >&2; exit 1; }
+
+# Suivi 7 jours (bin/collect-track.sh). Un echec ici ne bloque pas le
+# dashboard : le repere n'avance pas, la passe suivante reessaie.
+# Reconstruction de la seule table track : rm data/.ingest-track
+ingest track data/track data/.ingest-track \
+  "ts: 'TIMESTAMP', video_id: 'VARCHAR', views: 'BIGINT', likes: 'BIGINT',
+   comments: 'BIGINT', status: 'VARCHAR'" ".read sql/track.sql" \
+  || echo "export: ingestion track KO, nouvel essai a la prochaine passe" >&2
 
 "$DUCKDB" "$ROOT/data/yt.duckdb" -init /dev/null -batch -noheader <<SQL || { echo "export: duckdb KO" >&2; exit 1; }
 
