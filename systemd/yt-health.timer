@@ -1,0 +1,12 @@
+[Unit]
+Description=Controle quotidien de la collecte YouTube
+
+[Timer]
+# 09:40 : le jour de quota YouTube vient de finir (minuit Pacifique = 9 h), et
+# la minute evite yt-collect (:00-:07) et yt-track (:20).
+OnCalendar=*-*-* 09:40:00
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

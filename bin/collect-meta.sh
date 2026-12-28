@@ -3,7 +3,8 @@
 # regions disponibles. Rien ici ne bouge d'heure en heure.
 #
 # QUOTA : channels.list = 1 unite pour 50 chaines. videoCategories.list et
-# i18nRegions.list = 1 unite chacun. Une passe complete coute ~40 unites.
+# i18nRegions.list = 1 unite chacun. Une passe complete coute (chaines / 50) +
+# regions + 1, soit ~595 unites fin 2026, et ~5 de plus chaque jour.
 set -uo pipefail
 : "${YT_API_KEY:?YT_API_KEY manquante}"
 
@@ -12,7 +13,8 @@ cd "$ROOT"
 DATA="${DYT_DATA:-$ROOT/data}"
 REF="$DATA/ref"
 mkdir -p "$REF"
-. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/_common.sh"
+. "$ROOT/bin/_common.sh"
+. "$ROOT/bin/lib/quota.sh"
 DUCKDB=$(find_duckdb) || exit 1
 
 exec 202>"$DATA/.meta.lock"
@@ -27,17 +29,22 @@ FAIL=0
 # subscriberCount et country ne figurent pas dans videos.list : c'est le seul
 # endroit ou l'on apprend d'ou emet une chaine.
 TMP_CH="$REF/.channels.partial"; : > "$TMP_CH"
-mapfile -t IDS < <("$DUCKDB" "$DATA/yt.duckdb" -noheader -list -c "
-  SELECT DISTINCT channel_id FROM read_json_auto('$DATA/raw/*.ndjson*', union_by_name = true)
-  WHERE channel_id IS NOT NULL ORDER BY channel_id;" 2>/dev/null)
+# Lecture seule, sous le verrou de export.sh.
+out=$(flock -w 300 "${DYT_WEB:-$ROOT/web}/.export.lock" \
+  "$DUCKDB" "$DATA/yt.duckdb" -readonly -init /dev/null -noheader -list -c "
+  SELECT DISTINCT channel_id FROM snap WHERE channel_id IS NOT NULL ORDER BY channel_id;") \
+  || { echo "lecture de la liste des chaines KO" >&2; exit 1; }
+IDS=(); [[ -n "$out" ]] && mapfile -t IDS <<<"$out"
 
-echo "chaines a rafraichir : ${#IDS[@]}"
+COUT=$(( (${#IDS[@]} + 49) / 50 + $(grep -Evc '^\s*(#|$)' etc/regions.txt) + 1 ))
+echo "chaines a rafraichir : ${#IDS[@]}, cout prevu $COUT u"
+quota_guard collect-meta "$COUT" || exit 1
+trap 'quota_log collect-meta "$UNITS" "chaines=${#IDS[@]} ko=$FAIL"' EXIT
 for ((i = 0; i < ${#IDS[@]}; i += 50)); do
   lot=$(IFS=,; echo "${IDS[*]:i:50}")
-  body=$(curl -sf --max-time 30 --retry 2 --retry-delay 3 -G "$API/channels" \
+  yt_get "$API/channels" -f --max-time 30 --retry 2 --retry-delay 3 \
     --data-urlencode "part=snippet,statistics,topicDetails" \
     --data-urlencode "id=$lot" --data-urlencode "maxResults=50" \
-    --data-urlencode "key=$YT_API_KEY") \
     || { echo "FAIL lot $i" >&2; FAIL=$((FAIL+1)); continue; }
 
   jq -c --arg ts "$TS" '
@@ -54,7 +61,7 @@ for ((i = 0; i < ${#IDS[@]}; i += 50)); do
       vues_chaine: (.statistics.viewCount  // "0"|tonumber),
       n_videos:    (.statistics.videoCount // "0"|tonumber),
       topics: (.topicDetails.topicCategories | slugs)
-    }' <<<"$body" >> "$TMP_CH"
+    }' <<<"$YT_BODY" >> "$TMP_CH"
   sleep 0.15
 done
 
@@ -71,22 +78,21 @@ fi
 TMP_CAT="$REF/.categories.partial"; : > "$TMP_CAT"
 while read -r R; do
   [[ -z "$R" || "$R" == \#* ]] && continue
-  body=$(curl -sf --max-time 20 --retry 1 -G "$API/videoCategories" \
+  yt_get "$API/videoCategories" -f --max-time 20 --retry 1 \
     --data-urlencode "part=snippet" --data-urlencode "regionCode=$R" \
-    --data-urlencode "hl=fr" --data-urlencode "key=$YT_API_KEY") || continue
+    --data-urlencode "hl=fr" || continue
   jq -c --arg r "$R" '.items[]? | {
       region: $r, cat: .id, nom: .snippet.title,
       assignable: .snippet.assignable
-    }' <<<"$body" >> "$TMP_CAT"
+    }' <<<"$YT_BODY" >> "$TMP_CAT"
   sleep 0.1
 done < "$ROOT/etc/regions.txt"
 (( $(wc -l < "$TMP_CAT") > 0 )) && mv -f "$TMP_CAT" "$REF/categories.ndjson" || rm -f "$TMP_CAT"
 
 # ── 3. Regions ou mostPopular existe ───────────────────────────────────────
-body=$(curl -sf --max-time 20 -G "$API/i18nRegions" \
+yt_get "$API/i18nRegions" -f --max-time 20 \
   --data-urlencode "part=snippet" --data-urlencode "hl=fr" \
-  --data-urlencode "key=$YT_API_KEY") \
-  && jq -c '.items[]? | {code: .snippet.gl, nom: .snippet.name}' <<<"$body" \
+  && jq -c '.items[]? | {code: .snippet.gl, nom: .snippet.name}' <<<"$YT_BODY" \
      > "$REF/regions-disponibles.ndjson"
 
 echo "meta OK : ${n_ch} chaines, $(wc -l < "$REF/categories.ndjson" 2>/dev/null || echo 0) categories, \

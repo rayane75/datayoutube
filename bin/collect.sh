@@ -5,10 +5,14 @@
 # `part` demandes. Demander snippet seul ou six parts coute pareil. On demande
 # donc tout ce qui est exploitable — le collecteur precedent jetait l'essentiel
 # de ce que l'appel renvoyait deja.
+#
+# DYT_SOURCE : nom d'un second collecteur (README, « Redondance »). Il suffixe
+# les fichiers ; export.sh ne garde ensuite qu'une passe par (region, heure).
 set -uo pipefail
 : "${YT_API_KEY:?YT_API_KEY manquante}"
 
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+. "$ROOT/bin/lib/quota.sh"
 RAW="${DYT_DATA:-$ROOT/data}/raw"
 mkdir -p "$RAW"
 
@@ -22,23 +26,30 @@ flock -n 200 || { echo "passe deja en cours"; exit 0; }
 avail=$(df -Pk "$RAW" | awk 'NR==2{print $4}')
 (( avail < 512000 )) && { echo "disque < 500 Mo, abandon" >&2; exit 1; }
 
+quota_guard collect "${#REGIONS[@]}" || exit 1
+
 TS=$(date -u +%FT%TZ)
-SLOT=$(date -u +%FT%H)
+SRC="${DYT_SOURCE:+-$DYT_SOURCE}"
+SLOT="${TS:0:13}$SRC"
+# Ajout seul : une relance dans la meme heure ecrit un second fichier, jamais
+# par-dessus le premier. L'ingestion departage.
+[[ -e "$RAW/$SLOT.ndjson" || -e "$RAW/$SLOT.ndjson.gz" ]] && SLOT="$(date -u -d "$TS" +%FT%H%M%S)$SRC"
 TMP="$RAW/.$SLOT.partial"; OUT="$RAW/$SLOT.ndjson"
 : > "$TMP"
 FAIL=0
+# Par trap : le quota est journalise meme si la passe est interrompue.
+trap 'quota_log collect "$UNITS" "slot=$SLOT ko=$FAIL"' EXIT
 
 for R in "${REGIONS[@]}"; do
-  body=$(curl -sf --max-time 30 --retry 2 --retry-delay 3 -G \
-    "https://www.googleapis.com/youtube/v3/videos" \
+  yt_get "https://www.googleapis.com/youtube/v3/videos" \
+    -f --max-time 30 --retry 2 --retry-delay 3 \
     --data-urlencode "part=snippet,statistics,contentDetails,status,topicDetails,liveStreamingDetails" \
     --data-urlencode "chart=mostPopular" \
     --data-urlencode "regionCode=$R" \
     --data-urlencode "maxResults=50" \
-    --data-urlencode "key=$YT_API_KEY") \
-    || { echo "FAIL $R" >&2; FAIL=$((FAIL+1)); continue; }
+    || { echo "FAIL $R HTTP $YT_HTTP" >&2; FAIL=$((FAIL+1)); continue; }
 
-  n=$(jq '.items|length' <<<"$body")
+  n=$(jq '.items|length' <<<"$YT_BODY") || { echo "FAIL $R reponse illisible" >&2; FAIL=$((FAIL+1)); continue; }
   (( n < 45 )) && echo "WARN $R n=$n" >&2
 
   jq -c --arg r "$R" --arg ts "$TS" --argjson regions "$REGIONS_JSON" '
@@ -94,7 +105,7 @@ for R in "${REGIONS[@]}"; do
         | if   $rr.blocked then [ $regions[] | select(. as $x | $rr.blocked | index($x)) ]
           elif $rr.allowed then [ $regions[] | select(. as $x | $rr.allowed | index($x) | not) ]
           else [] end)
-    }' <<<"$body" >> "$TMP"
+    }' <<<"$YT_BODY" >> "$TMP"
   sleep 0.2
 done
 
@@ -107,7 +118,8 @@ fi
 # fsync avant mv : sans lui, une coupure de courant laisse un fichier
 # rempli d'octets nuls (incident 2026-12-03T20).
 sync "$TMP"
-mv -f "$TMP" "$OUT"
+mv -n "$TMP" "$OUT"
+[[ -e "$TMP" ]] && { echo "publication de $OUT impossible, donnees laissees dans $TMP" >&2; exit 1; }
 
 # Compression a 2 jours et non 30 : a 44 regions le brut fait ~35 Mo/jour,
 # le gzip ~7 Mo. Les deux derniers jours restent en clair pour l'iteration ;

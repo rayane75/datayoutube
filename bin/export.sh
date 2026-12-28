@@ -8,6 +8,7 @@ cd "$ROOT"
 OUT="${DYT_WEB:-$ROOT/web}/data"
 TMP="$OUT/.tmp"
 . "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/_common.sh"
+. "$ROOT/bin/lib/quota.sh"
 DUCKDB=$(find_duckdb) || exit 1
 
 mkdir -p "$TMP"
@@ -30,7 +31,10 @@ ingest() {
   [[ -d "$dir" ]] || return 0
   touch "$stamp.next"
   [[ -f "$stamp" ]] && newer=(-newer "$stamp")
-  mapfile -t files < <(find "$dir" -maxdepth 1 -name '*.ndjson*' "${newer[@]}" | sort)
+  # ! -name '.*' : fichiers temporaires de rsync. awk : un .ndjson et son .gz
+  # cote a cote (gzip interrompu) ne comptent qu'une fois, en clair.
+  mapfile -t files < <(find "$dir" -maxdepth 1 -name '*.ndjson*' ! -name '.*' "${newer[@]}" \
+    | sort | awk '{k = $0; sub(/\.gz$/, "", k)} !vu[k]++')
   if (( ${#files[@]} )); then
     list=$(printf "'%s'," "${files[@]}")
     "$DUCKDB" "$ROOT/data/yt.duckdb" -init /dev/null -batch -bail <<SQL || return 1
@@ -55,7 +59,7 @@ SQL
 ingest snap data/raw data/.ingest \
   "ts: 'TIMESTAMP', region: 'VARCHAR', rank: 'BIGINT', id: 'VARCHAR',
    title: 'VARCHAR', channel_id: 'VARCHAR', channel: 'VARCHAR', cat: 'VARCHAR',
-   published: 'TIMESTAMP', views: 'BIGINT', likes: 'BIGINT'" \
+   published: 'TIMESTAMP', views: 'BIGINT', likes: 'BIGINT'" ".read sql/dedoublonne.sql" \
   || { echo "export: ingestion KO" >&2; exit 1; }
 
 # Suivi 7 jours (bin/collect-track.sh). Un echec ici ne bloque pas le
@@ -66,7 +70,20 @@ ingest track data/track data/.ingest-track \
    comments: 'BIGINT', status: 'VARCHAR'" ".read sql/track.sql" \
   || echo "export: ingestion track KO, nouvel essai a la prochaine passe" >&2
 
+# Journal de quota : lu s'il existe, vide sinon. auto_detect = false avec
+# ignore_errors : un fichier abime (coupure de courant) perd ses lignes
+# illisibles, il ne bloque pas le dashboard.
+QUOTA_SQL="SELECT NULL::VARCHAR jour, NULL::VARCHAR script, NULL::BIGINT unites WHERE false"
+compgen -G 'data/quota/*.tsv' >/dev/null && QUOTA_SQL="
+  SELECT regexp_extract(filename, '([0-9-]{10})[^/]*\.tsv', 1) jour, script, unites
+  FROM read_csv('data/quota/*.tsv', delim = '\t', header = false, quote = '', filename = true,
+    null_padding = true, ignore_errors = true, auto_detect = false,
+    columns = {ts: 'VARCHAR', script: 'VARCHAR', unites: 'BIGINT', note: 'VARCHAR'})
+  WHERE unites IS NOT NULL"
+
 "$DUCKDB" "$ROOT/data/yt.duckdb" -init /dev/null -batch -noheader <<SQL || { echo "export: duckdb KO" >&2; exit 1; }
+-- Vues passes, completude, trous_cumul et macro fenetre_propre.
+.read sql/passes.sql
 
 -- Regions assez anciennes pour entrer dans les comparaisons entre pays.
 -- Une region ajoutee hier n'a vu passer que quelques videos : elle paraitrait
@@ -93,7 +110,7 @@ CREATE TEMP TABLE cats AS SELECT * FROM (VALUES
 -- Etat de la collecte -------------------------------------------------------
 COPY (
   WITH k AS (
-    SELECT count(*) n_lignes, count(DISTINCT ts) passes, count(DISTINCT id) vids,
+    SELECT count(*) n_lignes, count(DISTINCT date_trunc('hour', ts)) passes, count(DISTINCT id) vids,
            count(DISTINCT region) regions, min(ts) debut, max(ts) fin
     FROM snap),
   attendu AS (SELECT date_diff('hour', debut, fin) + 1 h FROM k),
@@ -286,13 +303,35 @@ COPY (
 -- 9. Dernier chart par pays (top 10) -----------------------------------------
 COPY (
   SELECT region, rank, id, title, channel, views
-  FROM snap WHERE ts = (SELECT max(ts) FROM snap) AND rank <= 10
+  FROM snap WHERE date_trunc('hour', ts) = (SELECT date_trunc('hour', max(ts)) FROM snap) AND rank <= 10
   ORDER BY region, rank
 ) TO 'web/data/.tmp/dernier.json' (FORMAT json, ARRAY true);
+
+-- 10. Sante de la collecte ---------------------------------------------------
+-- trous : heures consecutives ou il manque au moins une region, 30 jours.
+COPY (
+  WITH h AS (SELECT heure, sum(trou) manquantes, count(*) attendues FROM passes
+             WHERE heure > (SELECT max(heure) FROM passes) - INTERVAL 30 DAY
+             GROUP BY heure HAVING sum(trou) > 0),
+       g AS (SELECT *, heure - INTERVAL 1 HOUR * row_number() OVER (ORDER BY heure) grp FROM h),
+       t AS (SELECT min(heure) debut, max(heure) fin, count(*) heures,
+                    max(manquantes)::INT regions, max(attendues) attendues FROM g GROUP BY grp),
+       q AS (SELECT jour, script, sum(unites)::BIGINT unites FROM ($QUOTA_SQL)
+             WHERE jour > strftime(current_localtimestamp() - INTERVAL 15 DAY, '%Y-%m-%d') GROUP BY ALL),
+       j AS (SELECT jour, sum(unites)::BIGINT total,
+                    list(struct_pack(script := script, unites := unites) ORDER BY script) scripts
+             FROM q GROUP BY jour ORDER BY jour DESC LIMIT 14)
+  SELECT (SELECT list(c ORDER BY jours_30, region) FROM completude c) completude,
+         coalesce((SELECT list(struct_pack(
+             debut := strftime(debut, '%Y-%m-%dT%H:00'), fin := strftime(fin, '%Y-%m-%dT%H:00'),
+             heures := heures, regions := regions, attendues := attendues) ORDER BY debut DESC) FROM t), []) trous,
+         coalesce((SELECT list(j ORDER BY jour) FROM j), []) quota,
+         $QUOTA_MAX quota_max
+) TO 'web/data/.tmp/sante.json' (FORMAT json, ARRAY true);
 SQL
 
 n=$(ls -1 "$TMP"/*.json 2>/dev/null | wc -l)
-(( n < 14 )) && { echo "export incomplet ($n/14 fichiers)" >&2; exit 1; }
+(( n < 16 )) && { echo "export incomplet ($n/16 fichiers)" >&2; exit 1; }
 
 # meta.json publie en dernier : c'est le point de bascule vu par le front.
 for f in "$TMP"/*.json; do

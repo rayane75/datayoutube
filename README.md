@@ -18,17 +18,21 @@ Snapshots horaires du chart `mostPopular` de l'API YouTube Data v3, par pays.
     bin/collect-track.sh                 # suivi 7 jours -> data/track/
     bin/export.sh                        # agregats -> web/data/*.json + arbre
     bin/serve.sh                         # dashboard sur http://127.0.0.1:8099
+    bin/health.sh                        # controle des dernieres 24 h (notifie)
     bin/db.sh -c "SELECT count(*) FROM s;"
 
 `bin/collect.sh` et `bin/export.sh` prennent chacun leur verrou : deux passes
-simultanees sont impossibles.
+simultanees sont impossibles. `bin/db.sh` prend celui de `export.sh` : une
+session laissee ouverte fait sauter les exports, la passe suivante rattrape.
+Une relance de `collect.sh` dans la meme heure ecrit un second fichier ; aucun
+fichier de `data/raw/` n'est jamais ecrase.
 
 ## Dashboard
 `web/` est statique — pas de build, pas de dependance, pas de CDN. Les modules
 ES imposent un serveur : `file://` ne marche pas, d'ou `bin/serve.sh`.
 
 Deux pages :
-- `index.html` — l'analyse, dix sections, lecture lineaire.
+- `index.html` — l'analyse, onze sections, lecture lineaire.
 - `explorer.html` — l'explorateur : pays > categorie > genre > jeu/artiste > videos.
 
 La page d'analyse relit `web/data/meta.json` toutes les 60 s et ne recharge
@@ -45,6 +49,7 @@ l'explorateur sur la rubrique correspondante.
       fonts/archivo.woff2 Archivo variable, SIL OFL 1.1 (licence jointe)
       js/charts/          barres, empilees, matrice, haltere, points, aire
       js/sections.js      une fonction par section
+      js/sante.js         section « sante de la collecte »
       js/app.js           chargement, veille, cablage
       js/explorer/        arbre, niveaux, cartes video, routage par hash
 
@@ -185,9 +190,10 @@ base : relancer le script dans l'heure ne coute rien.
 Plafonds :
 - `TRACK_MAX_UNITS` unites par passe (defaut 120, au plus 300) ;
 - `TRACK_MAX_UNITS_DAY` unites par jour de quota, toutes passes de
-  `collect-track` confondues, d'apres le journal de quota (defaut 5 400 =
-  7 000 - 1 008 chart - 497 chaines - marge). Il borne aussi les relances
-  manuelles.
+  `collect-track` confondues, d'apres le journal de quota (defaut 5 400, pour
+  laisser leur place aux passes de chart). Il borne aussi les relances
+  manuelles ;
+- le plafond commun de 7 000 unites (section « Quota et volume »).
 
 Au-dela, les videos les plus jeunes passent d'abord. Le nombre d'ids reportes
 est journalise, et ces ids sont dus a la passe suivante. Pas de `--retry` : un
@@ -200,7 +206,7 @@ Dans `yt.duckdb`, ingere par `export.sh` (repere `data/.ingest-track`) :
 |---|---|
 | `track` | une ligne par releve ; `src` = nom du fichier |
 | `track_last` | derniere statistique connue par video, et son dernier statut |
-| `track_7d` | vues a J+1, J+3 et J+7 apres la premiere observation : releve le plus proche, a 1,5 h (J+1), 3,5 h (J+3) ou 12,5 h (J+7) au plus, et `ecart_jN_h` = releve - echeance ; NULL sinon, et tant que l'echeance n'est pas passee |
+| `track_7d` | vues a J+1, J+3 et J+7 apres la premiere observation : releve le plus proche, a 1,5 h (J+1), 4 h (J+3) ou 13 h (J+7) au plus, et `ecart_jN_h` = releve - echeance ; NULL sinon, et tant que l'echeance n'est pas passee |
 
 Un `ecart_jN_h` positif signale une donnee posterieure a l'echeance : un
 backtest qui decide a l'echeance doit l'exclure. Une valeur peut encore
@@ -211,26 +217,92 @@ bloque pas le dashboard : le repere n'avance pas et la passe suivante
 reessaie. Pour reconstruire cette seule table :
 `rm data/.ingest-track && bin/export.sh`.
 
-Journal de quota : chaque passe ajoute une ligne a `data/quota/AAAA-MM-JJ.tsv`
-(`ts`, `script`, `unites`, `note`), un fichier par jour de quota YouTube, qui
-commence a minuit heure du Pacifique. La fonction est `quota_log`, dans
-`bin/_common.sh` ; seul `collect-track.sh` l'appelle pour l'instant.
-
 `collect-track.sh` ouvre `yt.duckdb` en lecture seule, sous le verrou de
-`export.sh` (`web/.export.lock`), pendant quelques dixiemes de seconde. La cle
-API passe en en-tete via une config curl lue sur stdin, jamais en argument :
-elle n'apparait pas dans `ps`.
+`export.sh` (`web/.export.lock`), pendant quelques dixiemes de seconde.
+
+## Trous de collecte
+Une passe manquee ne se rattrape pas : l'API ne donne que le chart de
+l'instant. Environ 14 % des passes horaires manquent depuis le debut. Les trous
+sont donc marques, dans `yt.duckdb` (`sql/passes.sql`, heures en UTC) :
+
+| Objet | Contenu |
+|---|---|
+| `passes` | `region, heure, presente, nb_lignes, trou` : une ligne par heure attendue, de la premiere passe de la region a la derniere heure revolue |
+| `completude` | `region, jours_7, jours_30, total`, en % des passes attendues |
+| `fenetre_propre(debut, fin)` | macro : vrai si aucune passe d'aucune region ne manque entre ces deux heures, bornes incluses |
+| `fenetre_propre(debut, fin, reg := 'FR')` | idem, pour une seule region |
+
+Toute analyse de delai ou de duree filtre avec `fenetre_propre`. Pour une ENTREE
+au chart, commencer la fenetre une heure avant : une entree vue juste apres un
+trou a pu avoir lieu pendant le trou.
+
+Dedoublonnage (`sql/dedoublonne.sql`, a l'ingestion) : si deux fichiers couvrent
+la meme (region, heure), `snap` n'en garde qu'un. Ordre : la passe la plus
+complete, puis la plus ancienne. A partir de 45 videos une passe compte comme
+complete, car YouTube en renvoie 44 a 50 selon l'heure. Les fichiers de
+`data/raw/` restent tous en place.
+
+## Redondance (non deployee)
+Un second collecteur sur une autre machine (VPS) comblerait les coupures de
+courant et de reseau. La meme cle suffit : 1 008 u/j de plus.
+
+Sur le VPS : le depot, `jq`, `curl`, la cle dans `~/.config/yt/env`, et la seule
+unite `yt-collect`, modifiee ainsi :
+- `Environment=DYT_SOURCE=vps` : les fichiers s'appellent
+  `AAAA-MM-JJTHH-vps.ndjson`, sans collision possible avec ceux d'ici ;
+- `OnCalendar=*-*-* *:30:00` : 30 min de decalage ;
+- pas de `ExecStopPost` : l'export reste ici.
+
+Ici, un timer horaire (a :45, par exemple) rapatrie les passes, puis le journal
+de quota :
+
+    ls data/raw | sed -n 's/\.gz$//p' \
+      | rsync -r --ignore-existing --exclude-from=- \
+          --include='*-vps.ndjson' --exclude='*' \
+          vps:datayoutube/data/raw/ data/raw/
+    rsync -r --include='*-vps.tsv' --exclude='*' \
+      vps:datayoutube/data/quota/ data/quota/
+
+- `-r` et non `-a` : le fichier doit prendre la date du transfert. Avec sa date
+  d'origine, un fichier arrive en retard serait plus vieux que le repere
+  `data/.ingest` et ne serait jamais ingere.
+- `--exclude-from=-` ecarte les passes deja gzippees ici, que
+  `--ignore-existing` ne reconnaitrait pas.
+- Le VPS gzippe apres 2 jours. Apres une coupure plus longue, rapatrier une fois
+  les `*-vps.ndjson.gz` manquants.
+- `quota_today` additionne tous les fichiers du jour, donc les deux machines ici.
+  Le VPS, lui, ne voit que sa propre consommation.
+- Les passes du VPS ont un `ts` decale de 30 min. Elles ne servent que la ou la
+  passe locale manque ou est incomplete. Une meme heure peut alors porter deux
+  `ts` : avant de deployer, passer a `date_trunc('hour', ts)` les requetes qui
+  comparent des `ts` exacts (`pouls` dans `export.sh`, `sql/analysis.sql`).
 
 ## Cle API
 Hors depot : ~/.config/yt/env (mode 600). Jamais dans ce dossier.
+Les collecteurs la passent en en-tete, via une config curl lue sur stdin
+(`yt_get`, dans `bin/lib/quota.sh`) : elle n'apparait pas dans `ps`.
 
 ## Quota et volume
 | Poste | Cout |
 |---|---|
 | `collect.sh` | 42 regions x 24 passes = **1 008 u/j** |
-| `collect-meta.sh` | ~80 u/j (3 200 chaines, categories, regions) |
+| `collect-meta.sh` | ~595 u par passe (27 583 chaines / 50, 42 regions, 1), en hausse d'environ 5 u par jour ; timer non installe a ce jour |
 | `collect-track.sh` | 765 u/j en mediane, 830 le pire jour (mesure du 09 au 27/12/2026 ; la simulation de `docs/ETAT.md` point 5 donnait 761 et 838) ; plafond 120 u par passe = **2 880 u/j** |
-| **Total** | **~1 850 u/j sur 10 000, soit 18 %** ; pire cas ~3 970 u/j |
+| `health.sh` | 0 |
+| **Total** | **~1 775 u/j sur 10 000, soit 18 %** ; ~2 370 avec `yt-meta` ; pire cas ~4 480 u/j, hors nouvelles tentatives |
+
+Journal : chaque passe d'un collecteur ajoute une ligne a
+`data/quota/AAAA-MM-JJ.tsv` (`ts`, `script`, `unites`, `note`), un fichier par
+jour de quota YouTube, qui commence a minuit heure du Pacifique. Les fonctions
+sont dans `bin/lib/quota.sh` :
+- `yt_get` : seul point d'appel de l'API ; compte chaque tentative, y compris les
+  `--retry`, sauf si la requete n'est jamais partie (DNS, connexion refusee) ;
+- `quota_log <script> <unites> [note]` et `quota_today [script] [jour]` ;
+- `quota_guard <script> <cout>` : refuse une passe qui porterait le jour au-dela
+  de **7 000 u**, et journalise le refus. `collect-track` se tronque au lieu de
+  refuser. `QUOTA_GUARD=0` desactive le garde-fou.
+
+Avant le 28/12/2026, seul `collect-track.sh` y ecrivait.
 
 `export.sh` et `export-tree.sh` ne consomment aucun quota. Ils travaillent sur
 les tables `snap` et `track` de `data/yt.duckdb`, que `export.sh` alimente en
@@ -248,7 +320,9 @@ plus de 2 jours sont gzippees automatiquement ; DuckDB lit le `.gz` de maniere
 transparente via le glob `data/raw/*.ndjson*`.
 
 Pour reduire : retirer des lignes de `etc/regions.txt`. Chaque ligne coute
-24 unites par jour.
+24 unites par jour. Mais une region retiree resterait en trou permanent dans
+`passes`, et `yt-health` notifierait chaque jour : lui donner d'abord une date de
+fin dans `sql/passes.sql`.
 
 ## Evolution du schema
 `read_json_auto(..., union_by_name = true)` tolere l'ajout de champs : les
@@ -290,4 +364,15 @@ fois : `systemctl --user link "$PWD/systemd/yt-alert.service"`. Sur un serveur
 sans bureau, remplacer l'appel `busctl` par un envoi ntfy ou mail.
 `yt-track` declenche le meme `OnFailure=`. Mais `alert.sh` ne regarde que
 `meta.json` : tant que le dashboard est a jour, aucun echec du suivi ne
-notifie, meme repete (a traiter au run 02).
+notifie sur le moment. Le controle quotidien le voit.
+
+La notification passe par le bureau : sans session ouverte, elle ne reste que
+dans le journal systemd.
+
+Controle quotidien : `yt-health` (`bin/health.sh`, a 09:40) notifie si, sur les
+dernieres 24 h, au moins 2 passes de chart manquent dans une region ou au moins
+2 passes de suivi, ou si le quota du jour ou de la veille depasse 7 000 u. A
+installer une fois :
+
+    systemctl --user link "$PWD/systemd/yt-health.service" "$PWD/systemd/yt-health.timer"
+    systemctl --user enable --now yt-health.timer
