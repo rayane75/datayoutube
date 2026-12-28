@@ -14,7 +14,7 @@ Snapshots horaires du chart `mostPopular` de l'API YouTube Data v3, par pays.
 ## Usage
     set -a; . ~/.config/yt/env; set +a
     bin/collect.sh                       # une passe : 42 regions -> data/raw/
-    bin/collect-meta.sh                  # chaines, categories, regions (1x/jour)
+    bin/collect-meta.sh                  # chaines nouvelles et anciennes (1x/jour)
     bin/collect-track.sh                 # suivi 7 jours -> data/track/
     bin/export.sh                        # agregats -> web/data/*.json + arbre
     bin/serve.sh                         # dashboard sur http://127.0.0.1:8099
@@ -154,7 +154,7 @@ donne le GENRE, le lexique donne le JEU, que les topics ne nomment pas.
 
 ### Ce que videos.list ne donne pas
 `channels.list` (1 unite pour 50 chaines) est le seul endroit ou l'on apprend
-le **pays de la chaine** (78 % de remplissage), son nombre d'abonnes et sa date
+le **pays de la chaine** (60 % de remplissage sur 27 434 chaines au 28/12/2026), son nombre d'abonnes et sa date
 de creation. C'est la mesure directe de « produit ici » contre « importe » ;
 le recouvrement de catalogues n'en etait qu'un proxy. Voir `bin/collect-meta.sh`.
 
@@ -286,10 +286,10 @@ Les collecteurs la passent en en-tete, via une config curl lue sur stdin
 | Poste | Cout |
 |---|---|
 | `collect.sh` | 42 regions x 24 passes = **1 008 u/j** |
-| `collect-meta.sh` | ~595 u par passe (27 583 chaines / 50, 42 regions, 1), en hausse d'environ 5 u par jour ; timer non installe a ce jour |
+| `collect-meta.sh` | **3 a 13 u/j** (~136 chaines nouvelles et 500 anciennes au plus, par lots de 50), et 43 u une fois par mois (categories, regions) |
 | `collect-track.sh` | 765 u/j en mediane, 830 le pire jour (mesure du 09 au 27/12/2026 ; la simulation de `docs/ETAT.md` point 5 donnait 761 et 838) ; plafond 120 u par passe = **2 880 u/j** |
 | `health.sh` | 0 |
-| **Total** | **~1 775 u/j sur 10 000, soit 18 %** ; ~2 370 avec `yt-meta` ; pire cas ~4 480 u/j, hors nouvelles tentatives |
+| **Total** | **~1 785 u/j sur 10 000, soit 18 %** ; pire cas ~3 950 u/j, hors nouvelles tentatives |
 
 Journal : chaque passe d'un collecteur ajoute une ligne a
 `data/quota/AAAA-MM-JJ.tsv` (`ts`, `script`, `unites`, `note`), un fichier par
@@ -346,8 +346,16 @@ il ne compare pas les pays entre eux.
     systemctl --user enable --now yt-collect.timer yt-meta.timer
 
 `yt-collect` enchaine collecte puis export ; `ExecStopPost` garantit que
-l'export tourne meme quand une region a echoue. `yt-meta` rafraichit une fois
-par jour les chaines, les categories et la liste des regions.
+l'export tourne meme quand une region a echoue. `yt-meta` tourne une fois par
+jour (`systemctl --user link` d'abord, comme ci-dessous) :
+- il releve les chaines jamais demandees, puis au plus 500 chaines vues au chart
+  depuis 30 jours et dont le releve a plus de 30 jours (un releve peut donc
+  atteindre ~50 jours) ;
+- il refait les categories et la liste des regions une fois par mois ;
+- il ecrit `data/ref/channels-AAAA-MM-JJ.ndjson` (`...JJTHHMMSS` pour une seconde
+  passe le meme jour), sans rien ecraser. La vue `ch` garde le dernier releve de chaque chaine ;
+- il note les chaines supprimees ou fermees dans `data/ref/absentes-*.ndjson`,
+  pour ne pas les redemander chaque jour.
 
 Suivi 7 jours, a installer une fois :
 
@@ -371,8 +379,8 @@ dans le journal systemd.
 
 Controle quotidien : `yt-health` (`bin/health.sh`, a 09:40) notifie si, sur les
 dernieres 24 h, au moins 2 passes de chart manquent dans une region ou au moins
-2 passes de suivi, ou si le quota du jour ou de la veille depasse 7 000 u. A
-installer une fois :
+2 passes de suivi, si `yt-meta` n'a rien releve depuis 3 jours, ou si le quota du
+jour ou de la veille depasse 7 000 u. A installer une fois :
 
     systemctl --user link "$PWD/systemd/yt-health.service" "$PWD/systemd/yt-health.timer"
     systemctl --user enable --now yt-health.timer

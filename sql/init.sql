@@ -11,7 +11,7 @@ SEMI JOIN (SELECT DISTINCT src, region FROM snap) k
 WHERE regexp_replace(r.filename, '\.gz$', '') = r.filename
    OR regexp_replace(r.filename, '\.gz$', '') NOT IN (SELECT file FROM glob('data/raw/*.ndjson'));
 
--- ch : les chaines, une ligne par passe de collect-meta.sh. `pays` et
+-- ch : les chaines, une ligne par releve de collect-meta.sh. `pays` et
 --      `abonnes` n'existent que la : videos.list ne les renvoie pas.
 --      La derniere observation de chaque chaine fait foi.
 CREATE OR REPLACE VIEW ch AS

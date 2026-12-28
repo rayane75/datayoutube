@@ -1182,7 +1182,8 @@ contredisent en revanche `README.md` et `docs/runs/README.md`.
   reecrit les vues de `sql/init.sql` dans `yt.duckdb` a chaque appel, et il ne
   prend pas le verrou d'export. Une session interactive ouverte pendant une
   passe fait donc echouer l'ingestion. La forme sure est celle du point 0.
-  (Fait au run 02 : trous marques, verrou dans `bin/db.sh`. Reste `yt-meta`.)
+  (Fait au run 02 : trous marques, verrou dans `bin/db.sh`. `yt-meta` incremental installe
+  le 28/12/2026.)
 - **Run 03 (sauvegarde).** Voir plus bas.
 - **Run 04 (permeabilite linguistique).** `lang` est exploitable (100 %
   remplie), mais elle est declarative. La normaliser sur la sous-etiquette
