@@ -21,9 +21,10 @@ trap 'rm -rf "$TMP"' EXIT
 # fichiers modifies depuis le dernier passage (repere STAMP) sont relus ; gzip
 # conserve le mtime, donc la compression a J+2 ne declenche pas de relecture.
 # Un fichier reecrit remplace ses lignes : cle = src (nom sans .ndjson[.gz]).
-# Repere absent = reconstruction complete de la table.
+# Repere absent = reconstruction complete de la table, schema compris : c'est
+# ainsi qu'une colonne ajoutee a COLONNES se remplit sur tout l'historique.
 # -bail : sans lui, le CLI continue apres une erreur et le COMMIT valide la
-# suite. Une reconstruction (DELETE) suivie d'un echec de lecture viderait la
+# suite. Une reconstruction (DROP) suivie d'un echec de lecture viderait la
 # table. Avec lui, la transaction est abandonnee et la table reste intacte.
 #   ingest TABLE DIR STAMP COLONNES [SQL_APRES]
 ingest() {
@@ -42,10 +43,10 @@ BEGIN;
 CREATE TEMP TABLE neuf AS
 SELECT regexp_extract(filename, '([^/]+)\.ndjson', 1) src, * EXCLUDE (filename)
 FROM read_json([${list%,}], format = 'newline_delimited', filename = true, columns = {$cols});
+$([[ -f "$stamp" ]] || echo "DROP TABLE IF EXISTS $table;")
 CREATE TABLE IF NOT EXISTS $table AS FROM neuf LIMIT 0;
-$([[ -f "$stamp" ]] || echo "DELETE FROM $table;")
 DELETE FROM $table WHERE src IN (SELECT DISTINCT src FROM neuf);
-INSERT INTO $table SELECT * FROM neuf;
+INSERT INTO $table BY NAME SELECT * FROM neuf;
 $apres
 COMMIT;
 SQL
@@ -59,7 +60,9 @@ SQL
 ingest snap data/raw data/.ingest \
   "ts: 'TIMESTAMP', region: 'VARCHAR', rank: 'BIGINT', id: 'VARCHAR',
    title: 'VARCHAR', channel_id: 'VARCHAR', channel: 'VARCHAR', cat: 'VARCHAR',
-   published: 'TIMESTAMP', views: 'BIGINT', likes: 'BIGINT'" ".read sql/dedoublonne.sql" \
+   published: 'TIMESTAMP', views: 'BIGINT', likes: 'BIGINT',
+   duration_s: 'BIGINT', lang: 'VARCHAR', licensed: 'BOOLEAN',
+   rr_blocked_here: 'VARCHAR[]'" ".read sql/dedoublonne.sql" \
   || { echo "export: ingestion KO" >&2; exit 1; }
 
 # Suivi 7 jours (bin/collect-track.sh). Un echec ici ne bloque pas le
@@ -341,5 +344,10 @@ done
 mv -f "$TMP/meta.json" "$OUT/"
 echo "export OK ($n fichiers)"
 
-# Arbre de navigation. Son verrou et son repertoire lui sont propres.
-"$ROOT/bin/export-tree.sh"
+# Arbre de navigation, puis langues. Chacun publie ses propres fichiers : l'echec
+# de l'un n'empeche pas l'autre. Le verrou est deja pris ici.
+export DYT_VERROU=1
+rc=0
+"$ROOT/bin/export-tree.sh" || rc=1
+"$ROOT/bin/export-langues.sh" || rc=1
+exit $rc

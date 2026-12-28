@@ -26,6 +26,8 @@
 
 .fig__plot { overflow-x: auto; }
 .fig__plot svg { display: block; max-width: 100%; }
+/* Une matrice reste a sa taille et defile : reduite, elle serait illisible. */
+.fig__plot svg.heat { max-width: none; }
 
 .fig__foot {
   display: flex;

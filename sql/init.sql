@@ -11,12 +11,7 @@ SEMI JOIN (SELECT DISTINCT src, region FROM snap) k
 WHERE regexp_replace(r.filename, '\.gz$', '') = r.filename
    OR regexp_replace(r.filename, '\.gz$', '') NOT IN (SELECT file FROM glob('data/raw/*.ndjson'));
 
--- ch : les chaines, une ligne par releve de collect-meta.sh. `pays` et
---      `abonnes` n'existent que la : videos.list ne les renvoie pas.
---      La derniere observation de chaque chaine fait foi.
-CREATE OR REPLACE VIEW ch AS
-SELECT * FROM read_json_auto('data/ref/channels-*.ndjson', union_by_name = true)
-QUALIFY row_number() OVER (PARTITION BY channel_id ORDER BY ts DESC) = 1;
+-- ch (chaines) et les vues de langue sont dans sql/langues.sql.
 
 -- cat_ref : libelles officiels des categories, par pays. 31 entrees cote API
 --           contre les 15 que le projet codait en dur.
