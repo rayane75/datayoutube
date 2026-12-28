@@ -22,8 +22,8 @@ FROM track GROUP BY video_id;
 -- (toutes regions). Pour chaque echeance, le releve "ok" le plus proche, et
 -- ecart_jN_h = releve - echeance, en heures. Positif = donnee POSTERIEURE a
 -- l'echeance : un backtest qui decide a l'echeance ne doit pas la voir.
--- Seuls comptent les releves a moins de 1,5 h (J+1), 3,5 h (J+3) ou 12,5 h
--- (J+7) de l'echeance, soit un demi-pas de cadence plus la gigue. Sans cette
+-- Seuls comptent les releves a moins de 1,5 h (J+1), 4 h (J+3) ou 13 h (J+7)
+-- de l'echeance : une seule passe ratee ne fait pas perdre J+3 ni J+7. Sans cette
 -- borne, une video vue avant le debut du suivi aurait un « J+1 » pris des
 -- jours plus tard. NULL aussi tant que l'echeance n'est pas passee. Une valeur
 -- peut encore s'affiner pendant la tolerance qui suit l'echeance.
@@ -40,11 +40,11 @@ SELECT video_id, premiere,
        round(arg_min(age_h - 24, abs(age_h - 24))
          FILTER (WHERE premiere + INTERVAL 1 DAY <= t1 AND abs(age_h - 24) <= 1.5), 1) ecart_j1_h,
        arg_min(views, abs(age_h - 72))
-         FILTER (WHERE premiere + INTERVAL 3 DAY <= t1 AND abs(age_h - 72) <= 3.5) vues_j3,
+         FILTER (WHERE premiere + INTERVAL 3 DAY <= t1 AND abs(age_h - 72) <= 4) vues_j3,
        round(arg_min(age_h - 72, abs(age_h - 72))
-         FILTER (WHERE premiere + INTERVAL 3 DAY <= t1 AND abs(age_h - 72) <= 3.5), 1) ecart_j3_h,
+         FILTER (WHERE premiere + INTERVAL 3 DAY <= t1 AND abs(age_h - 72) <= 4), 1) ecart_j3_h,
        arg_min(views, abs(age_h - 168))
-         FILTER (WHERE premiere + INTERVAL 7 DAY <= t1 AND abs(age_h - 168) <= 12.5) vues_j7,
+         FILTER (WHERE premiere + INTERVAL 7 DAY <= t1 AND abs(age_h - 168) <= 13) vues_j7,
        round(arg_min(age_h - 168, abs(age_h - 168))
-         FILTER (WHERE premiere + INTERVAL 7 DAY <= t1 AND abs(age_h - 168) <= 12.5), 1) ecart_j7_h
+         FILTER (WHERE premiere + INTERVAL 7 DAY <= t1 AND abs(age_h - 168) <= 13), 1) ecart_j7_h
 FROM r GROUP BY video_id, premiere;

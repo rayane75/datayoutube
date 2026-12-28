@@ -7,6 +7,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+. "$ROOT/bin/_common.sh"
 META="${DYT_WEB:-$ROOT/web}/data/meta.json"
 SEUIL_H=3
 
@@ -23,9 +24,4 @@ if (( fin_s == 0 )); then titre="yt-collect : meta.json illisible"
 else titre="yt-collect : dashboard en retard de ${age_h} h"; fi
 corps="${cause:-voir journalctl --user -u yt-collect}"
 
-echo "$titre — $corps" >&2
-# ponytail: notification bureau GNOME. Sur un serveur sans session graphique,
-# remplacer par un curl vers ntfy ou un mail.
-busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
-  org.freedesktop.Notifications Notify susssasa{sv}i \
-  "yt-collect" 0 dialog-warning "$titre" "$corps" 0 1 urgency y 2 0 >/dev/null
+notifier "$titre" "$corps"

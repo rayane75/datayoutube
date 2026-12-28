@@ -6,11 +6,12 @@ import { el, clear } from "./dom.js";
 import { setLoading } from "./figure.js";
 import { n, n1, n2, pct, compact, parseTs, clock, ago } from "./format.js";
 import * as S from "./sections.js";
+import * as Sante from "./sante.js";
 import { installerTheme } from "./theme.js";
 
 const POLL_MS = 60_000;
 const FILES = ["meta", "trous", "cadence", "regimes", "proximite", "corridors",
-  "mix", "serieux", "vitesse", "croissance", "pouls", "production", "origines", "mur"];
+  "mix", "serieux", "vitesse", "croissance", "pouls", "production", "origines", "mur", "sante"];
 
 const MOUNTS = {
   cadence: "c-cadence", regimes: "c-regimes", proximite: "c-proximite",
@@ -18,6 +19,7 @@ const MOUNTS = {
   production: "c-production",
   mur: "c-mur",
   croissance: "c-croissance", pouls: "c-pouls",
+  completude: "c-completude", trousRecents: "c-trous", quota: "c-quota",
 };
 
 const figs = {};
@@ -94,6 +96,9 @@ function render(d) {
     croissance: () => S.croissance(d.croissance),
     pouls: () => S.pouls(d.pouls, d.trous),
     mur: () => S.leMur(d.mur[0]),
+    completude: () => Sante.completude(d.sante[0].completude),
+    trousRecents: () => Sante.trousRecents(d.sante[0].trous),
+    quota: () => Sante.quota(d.sante[0].quota, d.sante[0].quota_max),
   };
 
   for (const [key, build] of Object.entries(specs)) {

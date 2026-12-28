@@ -16,13 +16,14 @@ Conventions :
 ## 0. Reproduire
 
     cat prelude.sql requete.sql \
-      | flock -w 900 web/.export.lock bin/db.sh -readonly -init /dev/null -markdown
+      | bin/db.sh -readonly -init /dev/null -markdown
 
 - `-readonly` : `bin/db.sh` charge `sql/init.sql`, qui execute
   `CREATE OR REPLACE VIEW` dans `yt.duckdb`, ce qui est une ecriture. En lecture seule
   ce fichier echoue et le CLI s'arrete ; le second `-init /dev/null` le
   remplace. Les vues persistantes `s`, `ch` et `cat_ref` existent deja dans la base.
-- `flock web/.export.lock` : le verrou de `bin/export.sh`. Une connexion
+- `bin/db.sh` prend lui-meme `web/.export.lock` depuis le run 02 : ne pas
+  l'entourer d'un `flock`, il s'attendrait lui-meme. C'est le verrou de `bin/export.sh`. Une connexion
   ouverte pendant l'ingestion la ferait echouer ; si l'export tourne, on attend.
 - Controle : empreinte sha256 de `data/yt.duckdb` identique avant et apres
   l'audit, aucun fichier cree sous `data/`.
@@ -1181,6 +1182,7 @@ contredisent en revanche `README.md` et `docs/runs/README.md`.
   reecrit les vues de `sql/init.sql` dans `yt.duckdb` a chaque appel, et il ne
   prend pas le verrou d'export. Une session interactive ouverte pendant une
   passe fait donc echouer l'ingestion. La forme sure est celle du point 0.
+  (Fait au run 02 : trous marques, verrou dans `bin/db.sh`. Reste `yt-meta`.)
 - **Run 03 (sauvegarde).** Voir plus bas.
 - **Run 04 (permeabilite linguistique).** `lang` est exploitable (100 %
   remplie), mais elle est declarative. La normaliser sur la sous-etiquette

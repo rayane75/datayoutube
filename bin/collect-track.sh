@@ -15,16 +15,16 @@
 # QUOTA : videos.list = 1 unite par appel de 50 ids, sans --retry : un lot en
 # echec est simplement du a la passe suivante, et chaque unite est comptee.
 # Plafond par passe : TRACK_MAX_UNITS, defaut 120 = 3 000 u/j vises / 24 passes.
-# Plafond par jour de quota : TRACK_MAX_UNITS_DAY, defaut 5 400 = 7 000 u/j
-# (CLAUDE.md) - 1 008 (chart) - 497 (chaines, docs/ETAT.md) - marge ; il borne
-# les relances manuelles et un TRACK_MAX_UNITS trop haut. Au-dela, les videos
-# les plus jeunes passent d'abord ; les autres sont reportees.
+# Plafond par jour de quota : TRACK_MAX_UNITS_DAY, defaut 5 400. Il laisse
+# leur place aux passes de chart (1 008 u/j), qui ne se rattrapent pas. S'y ajoute le plafond commun de 7 000 u/j (bin/lib/quota.sh). Au-dela,
+# les videos les plus jeunes passent d'abord ; les autres sont reportees.
 set -uo pipefail
 : "${YT_API_KEY:?YT_API_KEY manquante}"
 
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 cd "$ROOT"
 . "$ROOT/bin/_common.sh"
+. "$ROOT/bin/lib/quota.sh"
 DUCKDB=$(find_duckdb) || exit 1
 DATA="${DYT_DATA:-$ROOT/data}"
 TRACK="$DATA/track"
@@ -39,11 +39,13 @@ flock -n 203 || { echo "suivi deja en cours"; exit 0; }
 
 DAY_CAP="${TRACK_MAX_UNITS_DAY:-5400}"
 [[ "$DAY_CAP" =~ ^[0-9]+$ ]] || { echo "TRACK_MAX_UNITS_DAY=$DAY_CAP invalide" >&2; exit 1; }
-deja=$(awk -F'\t' '$2 == "collect-track" {s += $3} END {print s + 0}' "$(quota_file)" 2>/dev/null) \
-  || deja=0
+deja=$(quota_today collect-track)
+reste=$(quota_reste)
 (( MAX_UNITS > DAY_CAP - deja )) && MAX_UNITS=$(( DAY_CAP - deja ))
+(( MAX_UNITS > reste )) && MAX_UNITS=$reste
 if (( MAX_UNITS <= 0 )); then
-  echo "plafond journalier atteint : $deja u deja consommees (TRACK_MAX_UNITS_DAY=$DAY_CAP)" >&2
+  echo "plafond journalier atteint : $deja u de suivi (max $DAY_CAP), $reste u restantes en tout" >&2
+  quota_log collect-track 0 "refus suivi=$deja reste=$reste"
   exit 0
 fi
 
@@ -100,25 +102,20 @@ OUT="$TRACK/$(date -u -d "$NOW" +%Y%m%dT%H).ndjson"
 [[ -e "$OUT" ]] && OUT="$TRACK/$(date -u -d "$NOW" +%Y%m%dT%H%M%S).ndjson"
 TMP="$TRACK/.$(basename "$OUT" .ndjson).partial"
 : > "$TMP"
-UNITS=0; FAIL=0; SUITE=0
+FAIL=0; SUITE=0; lines=0
+# Par trap : le quota est journalise meme si la passe est interrompue.
+trap 'quota_log collect-track "$UNITS" "dus=$N servis=$lines reportes=$REPORTES ko=$FAIL"' EXIT
 
 for ((i = 0; i < ${#SERVIS[@]}; i += 50)); do
   lot=("${SERVIS[@]:i:50}")
-  UNITS=$((UNITS + 1))
-  # Cle en en-tete, via une config lue sur stdin : jamais dans les arguments,
-  # donc jamais visible dans ps.
-  resp=$(printf 'header = "X-Goog-Api-Key: %s"\n' "$YT_API_KEY" \
-    | curl -s --max-time 30 -K - -G "$API" \
-        --data-urlencode "part=statistics" \
-        --data-urlencode "id=$(IFS=,; echo "${lot[*]}")" \
-        -w '\n%{http_code}')
-  code=${resp##*$'\n'}; body=${resp%$'\n'*}
-  if [[ "$code" != 200 ]]; then
-    reason=$(jq -r '.error.errors[0].reason // .error.status // empty' <<<"$body" 2>/dev/null)
-    echo "FAIL lot $((i / 50 + 1)) HTTP $code ${reason:-}" >&2
+  # Sans -f : le corps d'une erreur en donne la raison.
+  if ! yt_get "$API" --max-time 30 --data-urlencode "part=statistics" \
+       --data-urlencode "id=$(IFS=,; echo "${lot[*]}")"; then
+    reason=$(jq -r '.error.errors[0].reason // .error.status // empty' <<<"$YT_BODY" 2>/dev/null)
+    echo "FAIL lot $((i / 50 + 1)) HTTP $YT_HTTP ${reason:-}" >&2
     FAIL=$((FAIL + 1)); SUITE=$((SUITE + 1))
     # 403 = quota epuise ou cle refusee : insister ne ferait que bruler du quota.
-    [[ "$code" == 403 ]] && { echo "403 : lots suivants abandonnes" >&2; break; }
+    [[ "$YT_HTTP" == 403 ]] && { echo "403 : lots suivants abandonnes" >&2; break; }
     # Reseau ou API en panne : inutile d'enchainer 120 delais d'expiration.
     (( SUITE >= 3 )) && { echo "3 echecs consecutifs : lots suivants abandonnes" >&2; break; }
     continue
@@ -139,7 +136,7 @@ for ((i = 0; i < ${#SERVIS[@]}; i += 50)); do
       then {ts: $ts, video_id: $id, views: null, likes: null, comments: null, status: "absent"}
       else {ts: $ts, video_id: $id, views: ($st.viewCount | n), likes: ($st.likeCount | n),
             comments: ($st.commentCount | n), status: "ok"}
-      end' <<<"$body")
+      end' <<<"$YT_BODY")
   # Rien n'entre dans data/track/ sans etre verifie : exactement une ligne JSON
   # par id demande, chacune pour un id du lot.
   if [[ $? -eq 0 ]] && jq -se --argjson ids "$ids" \
@@ -167,7 +164,6 @@ fi
 
 find "$TRACK" -maxdepth 1 -name '*.ndjson' -mtime +2 -exec gzip -9 --synchronous {} +
 
-quota_log collect-track "$UNITS" "dus=$N servis=$lines reportes=$REPORTES ko=$FAIL"
 echo "OK $( (( lines > 0 )) && basename "$OUT" .ndjson || echo aucun-fichier)" \
      "dus=$N servis=$lines reportes=$REPORTES unites=$UNITS ${FAIL}KO"
 (( FAIL > 0 )) && exit 1 || exit 0

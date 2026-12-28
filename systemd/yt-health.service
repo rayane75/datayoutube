@@ -1,0 +1,8 @@
+[Unit]
+Description=Controle quotidien de la collecte YouTube (trous, suivi, quota)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/ME/Projet/datayoutube
+ExecStart=%h/Documents/ME/Projet/datayoutube/bin/health.sh
+Nice=10
