@@ -62,7 +62,7 @@ ingest snap data/raw data/.ingest \
    title: 'VARCHAR', channel_id: 'VARCHAR', channel: 'VARCHAR', cat: 'VARCHAR',
    published: 'TIMESTAMP', views: 'BIGINT', likes: 'BIGINT',
    duration_s: 'BIGINT', lang: 'VARCHAR', licensed: 'BOOLEAN',
-   rr_blocked_here: 'VARCHAR[]'" ".read sql/dedoublonne.sql" \
+   rr_blocked_here: 'VARCHAR[]', topics: 'VARCHAR[]'" ".read sql/dedoublonne.sql" \
   || { echo "export: ingestion KO" >&2; exit 1; }
 
 # Suivi 7 jours (bin/collect-track.sh). Un echec ici ne bloque pas le
@@ -344,10 +344,11 @@ done
 mv -f "$TMP/meta.json" "$OUT/"
 echo "export OK ($n fichiers)"
 
-# Arbre de navigation, puis langues. Chacun publie ses propres fichiers : l'echec
-# de l'un n'empeche pas l'autre. Le verrou est deja pris ici.
+# Arbre de navigation, langues, puis entites. Chacun publie ses propres fichiers : l'echec
+# de l'un n'empeche pas les autres. Le verrou est deja pris ici.
 export DYT_VERROU=1
 rc=0
 "$ROOT/bin/export-tree.sh" || rc=1
 "$ROOT/bin/export-langues.sh" || rc=1
+"$ROOT/bin/export-entites.sh" || rc=1
 exit $rc

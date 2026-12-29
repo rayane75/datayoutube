@@ -3,14 +3,10 @@
 import { figure, scaleKey } from "./figure.js";
 import { heatmap } from "./charts/heatmap.js";
 import { SEQ } from "./scale.js";
-import { n, n1, pct } from "./format.js";
+import { n, n1, pct, regionName } from "./format.js";
 
-const noms = (type) => {
-  const d = new Intl.DisplayNames("fr", { type });
-  return (code) => d.of(code) ?? code;
-};
-const langue = noms("language");
-const pays = noms("region");
+const LANGUES = new Intl.DisplayNames("fr", { type: "language" });
+const langue = (code) => LANGUES.of(code) ?? code;
 
 const taux = (v) => (v === null || v === undefined ? "—" : pct(v));
 const moyenne = (cs) => cs.reduce((s, c) => s + c.t, 0) / (cs.length || 1);
@@ -49,7 +45,7 @@ export function permeabilite(d) {
       tip: (r, l) => {
         const c = get(r, l);
         return {
-          cat: `${langue(l)} → ${pays(r)}`,
+          cat: `${langue(l)} → ${regionName(r)}`,
           rows: [
             { label: "des vidéos y entrent sous 7 jours", value: pct(c.t), color: "var(--seq-500)" },
             { label: "Gaming", value: taux(c.g) },
@@ -64,7 +60,7 @@ export function permeabilite(d) {
     table: {
       caption: "Langue vers pays, hors langues principales du pays, taux décroissant",
       columns: [
-        { label: "Langue → pays", get: (c) => `${langue(c.l)} → ${pays(c.r)}` },
+        { label: "Langue → pays", get: (c) => `${langue(c.l)} → ${regionName(c.r)}` },
         { label: "Toutes", get: (c) => pct(c.t) },
         { label: "Gaming", get: (c) => taux(c.g) },
         { label: "Musique", get: (c) => taux(c.m) },
