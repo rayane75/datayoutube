@@ -52,7 +52,7 @@ l'explorateur sur la rubrique correspondante.
       js/sante.js         section « sante de la collecte »
       js/langues.js       section « langues et barrieres »
       js/app.js           chargement, veille, cablage
-      js/explorer/        arbre, niveaux, cartes video, routage par hash
+      js/explorer/        arbre, niveaux, cartes video, chronologie d'arrivee, routage par hash
 
 ## Taxonomie — ce qui vient de l'API et ce qui est derive
 L'API ne fournit qu'un `categoryId` PLAT. Il n'existe aucune sous-categorie
@@ -64,7 +64,7 @@ donc derives, et le dashboard le dit explicitement :
 | Categorie | API (`categoryId`), factuel |
 | Genre | lexique curatif, `etc/taxonomy/` |
 | Jeu | reconnu dans le titre, puis propage par chaine |
-| Artiste | chaine `— Topic`, chaine VEVO, ou motif `Artiste - Titre` |
+| Artiste | chaine `— Topic`, chaine VEVO, ou motif `Artiste - Titre` ; les graphies d'un meme nom sont fusionnees |
 
 Regles d'attribution, dans l'ordre :
 1. alias trouve dans le titre — l'alias le PLUS LONG gagne, sinon
@@ -96,6 +96,16 @@ Controle de sante du lexique, a relancer apres toute edition :
     bin/db.sh -c "SELECT alias, count(DISTINCT jeu) n
                   FROM read_csv('etc/taxonomy/jeux.tsv', delim='\t', header=true)
                   GROUP BY alias HAVING n > 1;"   -- doit etre vide
+
+Le lexique vieillit : il ne reconnait que les jeux qu'on y a mis. Etabli le
+18/08/2026, il laissait 24 % des videos de jeux non identifiees en aout et 38 % en
+decembre. 59 jeux ajoutes le 29/12/2026 ramenent ce chiffre a 31 %. Or ce sont les
+jeux NEUFS dont on peut dater l'arrivee : a refaire tous les mois.
+
+    .venv/bin/python bin/jeux-candidats.py 30   -- expressions frequentes non reconnues
+    # ajouter jeu, genre, alias a etc/taxonomy/jeux.tsv, puis bin/export-tree.sh
+
+`bin/taxonomy-build.py` regenere `jeux.tsv` et effacerait ces ajouts.
 
 ## L'ouverture : le mur
 Le heros de `index.html` est le chart rendu tel qu'il est : 50 slots en hauteur,
@@ -288,10 +298,82 @@ A savoir avant d'interpreter :
 - Les vues lisent `etc/` et `data/ref/` par chemin relatif : ouvrir la base depuis
   la racine du projet, ce que fait `bin/db.sh`.
 
-Retour arriere : l'ancien `export.sh` attend une table `snap` sans les quatre
-colonnes ajoutees. Apres le `git revert`, et une copie verifiee de la base :
+Retour arriere : l'ancien `export.sh` attend une table `snap` sans les colonnes
+ajoutees. Apres le `git revert`, et une copie verifiee de la base :
 
     bin/db.sh -c "DROP TABLE snap;" && rm data/.ingest && bin/export.sh
+
+## Diffusion des jeux et artistes
+Dans quel ordre les pays voient arriver un jeu ou un artiste, et si des createurs
+LOCAUX s'en emparent. `bin/export-entites.sh` joue `sql/entites.sql` a chaque export
+et publie `web/data/entites.json` ; l'explorateur l'affiche sous chaque genre, jeu
+ou artiste present dans au moins 3 pays. Aucun appel API.
+
+| Objet | Contenu |
+|---|---|
+| `video_entite` | `id, entity_type, entity`, avec `entity_type` parmi `jeu`, `artiste`, `genre`, `topic` (sujets de l'API) |
+| `entity_spread` | `entity_type, entity, region, first_ts, n_videos, n_channels, n_local_channels, points` |
+| `entity_first` | `entity_type, entity, region, first_ts, deja_la, ordre, apres_trou` |
+
+    bin/db.sh -c "SELECT * FROM entity_first JOIN entity_spread USING (entity_type, entity, region, first_ts)
+                  WHERE entity = 'Suzy Says' ORDER BY ordre;"
+
+A savoir avant d'interpreter :
+- `deja_la` : l'entite etait la avant le 25/08/2026. Sa date est celle du debut de
+  la collecte, pas une arrivee. Tous ces pays sont ex aequo.
+- `apres_trou` : la passe precedente manque ; l'arrivee a pu etre plus tot.
+- `n_local_channels` est un minorant : une chaine qui ne declare pas de pays n'est
+  jamais comptee comme locale.
+- Un jeu deduit de la chaine (`src = 'inference'`, 3,5 % des lignes du chart) est
+  exclu : la chaine le reporterait sur ses videos d'avant la sortie du jeu.
+- La date est celle de l'entree au CHART, pas de la premiere video sur le jeu. Une
+  bande-annonce ou une actualite qui nomme le jeu compte : pour une grosse sortie,
+  l'arrivee est souvent celle de l'annonce.
+
+Retour arriere : `git revert`, puis retirer les objets derives (l'ancien `export.sh`
+accepte la colonne `topics`, rien a reconstruire). Garder `data/embeddings/` et
+`data/thumbs/`, longs a refaire.
+
+    bin/db.sh -c "DROP VIEW entity_first; DROP TABLE entity_spread; DROP TABLE video_entite;
+                  DROP VIEW cluster_spread; DROP TABLE format_cluster; DROP TABLE cluster_info;
+                  DROP TABLE doublon;" && rm web/data/entites.json
+
+## Formats
+Couche experimentale, A VALIDER : regrouper par sujet les videos que la taxonomie
+ne rattache a rien (« Non identifie », et tout ce qui n'est ni jeu ni musique).
+Rien ici ne tourne tout seul et rien n'alimente le dashboard. Aucun appel API.
+
+    .venv/bin/python bin/formats.py vecteurs   # videos nouvelles seulement
+    .venv/bin/python bin/formats.py clusters   # ~90 s
+    .venv/bin/python bin/formats.py revue      # docs/revue-clusters-AAAAMMJJ.md
+    .venv/bin/python bin/miniatures.py         # 2 requetes/s, ~45 min la 1re fois
+
+Installation (Python 3.13, 500 Mo de dependances, 470 Mo de modele) :
+
+    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+    mkdir -p data/models/minilm-l12-v2 && cd data/models/minilm-l12-v2
+    B=https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42
+    curl -fLO $B/tokenizer.json && curl -fL $B/onnx/model.onnx -o model.onnx
+
+| Etape | Methode |
+|---|---|
+| Texte | titre + 200 caracteres de tags. La description n'est PAS collectee par `collect.sh` ; les tags n'existent que depuis le 17/08/2026 22h |
+| Vecteurs | `paraphrase-multilingual-MiniLM-L12-v2`, poids d'origine executes par ONNX Runtime (evite PyTorch) ; 44 videos/s, 16 a 18 min pour tout l'historique (42 722 videos), 59 Mo |
+| Clusters | ACP a 50 axes puis HDBSCAN (5 videos au moins, 3 voisins, mode `leaf`) ; un cluster de moins de 3 chaines est ecarte |
+| Doublons | pHash des miniatures, 6 bits d'ecart au plus, a l'interieur d'un cluster |
+
+Tables : `format_cluster(video_id, cluster_id, model_version)`, `cluster_info`
+(tailles, mots-cles, 3 exemples), `doublon(video_id, original_id, distance,
+meme_chaine)`, et la vue `cluster_spread`, de meme forme que `entity_spread`.
+
+- `cluster_id` est renumerote a chaque calcul : ne pas le noter ailleurs.
+- 447 clusters au 29/12/2026, 11 % des videos du perimetre. Le reste est du bruit
+  ou la serie d'une seule chaine.
+- Un cluster groupe des videos de meme SUJET. Beaucoup sont des sorties de films ou
+  des chansons : un sujet commun n'est pas toujours un format a refaire.
+- Tant que `docs/revue-clusters-*.md` n'atteint pas 14 clusters coherents sur 20,
+  la couche B n'alimente pas le run 07.
+- `data/embeddings/` et `data/thumbs/` sont en ajout seul : longs a refaire.
 
 ## Redondance (non deployee)
 Un second collecteur sur une autre machine (VPS) comblerait les coupures de
@@ -355,7 +437,8 @@ sont dans `bin/lib/quota.sh` :
 
 Avant le 28/12/2026, seul `collect-track.sh` y ecrivait.
 
-`export.sh`, `export-tree.sh` et `export-langues.sh` ne consomment aucun quota. Ils travaillent sur
+`export.sh`, `export-tree.sh`, `export-langues.sh` et `export-entites.sh` ne
+consomment aucun quota. Ils travaillent sur
 les tables `snap` et `track` de `data/yt.duckdb`, que `export.sh` alimente en
 n'ingerant que les ndjson modifies depuis son dernier passage (reperes
 `data/.ingest` et `data/.ingest-track`).
@@ -382,7 +465,7 @@ passes anterieures les portent a NULL. Concretement, `duration_s`, `lang`,
 22h ; toute requete dessus doit filtrer les NULL ou borner la periode.
 
 La table `snap` porte aussi `duration_s`, `lang`, `licensed` et
-`rr_blocked_here` depuis le 29/12/2026, NULL avant le 17/08/2026 22h. Ajouter une
+`rr_blocked_here`, puis `topics`, depuis le 29/12/2026, NULL avant le 17/08/2026 22h. Ajouter une
 colonne : la declarer dans l'appel a `ingest snap` de `bin/export.sh`, puis
 `rm data/.ingest && bin/export.sh`, apres une copie de `data/yt.duckdb`.
 

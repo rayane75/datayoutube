@@ -20,13 +20,8 @@ export function compact(v) {
   return nf.format(v);
 }
 
-export const REGIONS = {
-  FR: "France", BE: "Belgique", CH: "Suisse", CA: "Canada", US: "Ètats-Unis",
-  GB: "Royaume-Uni", DE: "Allemagne", ES: "Espagne", IT: "Italie",
-  JP: "Japon", BR: "Brésil", IN: "Inde",
-};
-
-export const regionName = (code) => REGIONS[code] ?? code;
+const PAYS = new Intl.DisplayNames("fr", { type: "region" });
+export const regionName = (code) => PAYS.of(code) ?? code;
 
 /** "2026-08-17 19:03:12" (UTC, tel que stocke) -> Date. */
 export function parseTs(s) {

@@ -10,8 +10,8 @@ const ROW = 30;
 const RAD = 5;
 
 export function dots(width, opts) {
-  const { data, fmt, domain, gutter = 116, tip, axisLabel = "", split = null } = opts;
-  const padR = 58;
+  const { data, fmt, domain, gutter = 116, tip, axisLabel = "", split = null,
+    padR = 58, note = (d) => fmt(d.value) } = opts;
   const top = 10;
   const foot = axisLabel ? 42 : 26;
   const height = data.length * ROW + top + foot;
@@ -59,7 +59,7 @@ export function dots(width, opts) {
       stroke: "var(--surface)", "stroke-width": 2,
     }));
     g.appendChild(svg("text", {
-      class: "vlabel", x: x(d.value) + 10, y: y + 4, text: fmt(d.value),
+      class: "vlabel", x: x(d.value) + 10, y: y + 4, text: note(d),
     }));
     const t = tip(d);
     bindMark(hit, t.cat, t.rows);

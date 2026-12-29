@@ -7,6 +7,7 @@ import { n, pct, regionName, parseTs, clock, ago } from "../format.js";
 import { installerTheme } from "../theme.js";
 import { construire, resoudre, videosSous, chercher, couverture, PIVOTS } from "./tree.js";
 import { ruban, liste } from "./level.js";
+import { diffusion } from "./diffusion.js";
 import { grille, resultatVideo, TRIS } from "./videos.js";
 
 const PAS = 12;
@@ -27,9 +28,9 @@ const etat = {
 // ── Route ──────────────────────────────────────────────────────────────────
 
 function lireRoute() {
-  const brut = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
-  const [chemin, requete] = brut.split("?");
-  const segs = chemin.split("/").filter(Boolean);
+  const [chemin, requete] = location.hash.replace(/^#\/?/, "").split("?");
+  // Decouper AVANT de decoder : un genre peut contenir « / » (« RPG / Aventure »).
+  const segs = chemin.split("/").filter(Boolean).map(decodeURIComponent);
   const p = new URLSearchParams(requete ?? "");
   return {
     region: segs[0] ?? null,
@@ -189,6 +190,23 @@ function vueRecherche(hote) {
   }
 }
 
+/** Chronologie d'arrivee par pays, sous un genre, un jeu ou un artiste. */
+function poserDiffusion(hote, pile, cat) {
+  const entite = { 10: "artiste", 20: "jeu" }[cat?.cat];
+  if (!entite || etat.pivot !== "taxonomie" || pile.length < 3) return;
+  const place = el("div", {});
+  hote.appendChild(place);
+  diffusion(pile.length === 3 ? "genre" : entite, pile[pile.length - 1].nom)
+    .then((fig) => {
+      // L'utilisateur a pu changer de niveau pendant le chargement.
+      if (!fig || !place.isConnected) return;
+      place.appendChild(fig.node);
+      fig.redraw({});
+    })
+    // Facultatif : sans ce fichier, le reste de la page marche.
+    .catch((err) => console.warn(err.message));
+}
+
 function vueNoeud(hote, rows) {
   const pile = resoudre(etat.arbre, etat.chemin);
   // Chemin invalide (lexique change) : on retombe sur le niveau connu.
@@ -213,6 +231,8 @@ function vueNoeud(hote, rows) {
     if (r) hote.appendChild(r);
     hote.appendChild(liste(enfants, (nom) => aller([...etat.chemin, nom]), libelle));
   }
+
+  poserDiffusion(hote, pile, cat);
 
   const vids = enfants.size ? videosSous(cur, 200) : cur.videos;
   if (vids.length) {
@@ -252,7 +272,9 @@ async function router() {
   if (r.chemin.join("/") !== etat.chemin.join("/")) etat.limite = PAS;
 
   if (changementDeDonnees || !etat.arbre) {
-    const rows = await lignes(etat.region);
+    const rows = await lignes(r.region);
+    // Un autre pays a pu etre choisi pendant le chargement.
+    if (r.region !== etat.region || r.pivot !== etat.pivot) return;
     etat.arbre = construire(rows, etat.pivot);
   }
   clear(outils).appendChild(barreOutils());

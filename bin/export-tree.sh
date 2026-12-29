@@ -88,14 +88,23 @@ WHERE c.n >= 3 AND c.n::DOUBLE / t.tot >= 0.6
 QUALIFY row_number() OVER (PARTITION BY c.chaine_id ORDER BY c.n DESC) = 1;
 
 -- 3. Artiste : chaine auto-generee « - Topic », chaine VEVO, ou « Artiste - Titre ».
+--    Les graphies d'un meme nom (« KAROL G », « KarolG ») ne font qu'un artiste,
+--    sous la plus frequente : cle = lettres et chiffres, sans casse ni accent.
+CREATE TEMP MACRO cle(nom) AS coalesce(nullif(
+  regexp_replace(lower(strip_accents(nom)), '[^\p{L}\p{N}]', '', 'g'), ''), nom);
 CREATE TEMP TABLE artiste_vid AS
+WITH b AS (SELECT id, artiste, cle(artiste) k FROM (
 SELECT id, nullif(trim(a), '') artiste FROM (
   SELECT id, CASE
-    WHEN chaine LIKE '%- Topic' THEN regexp_replace(chaine, ' - Topic$', '')
+    -- « Release - Topic » : chaine generique de YouTube, pas un artiste.
+    WHEN chaine LIKE '%- Topic' AND chaine <> 'Release - Topic' THEN regexp_replace(chaine, ' - Topic$', '')
     WHEN lower(chaine) LIKE '%vevo' THEN regexp_replace(chaine, '(?i)vevo$', '')
-    WHEN regexp_matches(titre, '^[^-]{2,40} - ') THEN regexp_extract(titre, '^([^-]{2,40}) - ', 1)
+    WHEN regexp_matches(titre, '^[^-#][^-]{1,39} - ') THEN regexp_extract(titre, '^([^-]{2,40}) - ', 1)
     END a
-  FROM dv WHERE cat = '10');
+  FROM dv WHERE cat = '10')) WHERE artiste IS NOT NULL),
+nom AS (SELECT k, arg_max(artiste, (n, artiste)) artiste
+        FROM (SELECT k, artiste, count(*) n FROM b GROUP BY ALL) GROUP BY k)
+SELECT b.id, b.k, nom.artiste FROM b JOIN nom USING (k);
 
 -- 4. Deux niveaux de regroupement, dependants de la categorie.
 -- Table persistante : la vue video_dim (sql/langues.sql) s'en sert aussi.
@@ -125,7 +134,9 @@ LEFT JOIN jeu_titre jt ON jt.id = d.id
 LEFT JOIN lex_chaine lc ON lc.chaine = d.chaine
 LEFT JOIN jeu_infere ji ON ji.chaine_id = d.chaine_id
 LEFT JOIN artiste_vid av ON av.id = d.id
-LEFT JOIN lex_artiste la ON la.artiste = av.artiste;
+LEFT JOIN (SELECT cle(artiste) k, arg_max(genre, (n, genre)) genre
+           FROM (SELECT artiste, genre, count(*) OVER (PARTITION BY cle(artiste), genre) n FROM lex_artiste)
+           GROUP BY ALL) la ON la.k = av.k;
 
 -- 5. Statistiques NATIONALES par video et par pays.
 CREATE TEMP TABLE vid AS
